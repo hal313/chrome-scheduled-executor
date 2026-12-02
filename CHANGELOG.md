@@ -2,6 +2,19 @@
 
 All notable changes to Scheduled Executor. Versions match `manifest.json`.
 
+## [Unreleased]
+
+### Added
+- The overlay can be arranged like the one in Google Calendar Enhancements:
+  - **Move it**: drag the badge anywhere in the window. Each computer remembers its own spot, and every matching tab follows it.
+  - **Pin it**: a new pin icon (just after the gear) puts the overlay at the top centre of the page, always open and not draggable. Clicking it again puts it back where it was.
+  - **Resize it**: Ctrl+scroll (⌘+scroll on a Mac) or a pinch over the badge, from 70% to 200% in steps of 10%. Kept per computer.
+- An **Overlay** card on the settings page: drag the icons (or use the arrows) to change their order, and switch off the ones you don't want (the gear always shows; switching off the pin also unpins the overlay). It also has **Reset position** and a **Size** stepper.
+- Tests for the overlay order and size settings, and checks that the overlay, the settings and the settings page list the same icons and storage keys.
+
+### Changed
+- The state icon's tooltip says how to move and resize the badge. Near the top or left edge of the window, the buttons' tooltips open below or to the right so they stay visible.
+
 ## [1.8.0] - 2026-11-25
 
 ### Changed

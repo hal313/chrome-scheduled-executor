@@ -109,6 +109,146 @@
       </div>
     </section>
 
+    <!-- Overlay -->
+    <section class="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+        <h2 class="font-semibold text-slate-900 dark:text-white">Overlay</h2>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          The badge on matching tabs, and the icons in it.
+        </p>
+      </div>
+      <div class="divide-y divide-slate-100 dark:divide-slate-800">
+        <div class="space-y-3 px-5 py-4">
+          <p class="text-sm text-slate-500 dark:text-slate-400">The icons, left to right; the state icon always stays at the right-hand end. Drag them, or use the arrows, to change the order. An icon that's switched off isn't shown.</p>
+          <ol id="overlayOrder" class="space-y-2">
+          <li data-item="options" draggable="true"
+            class="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900 [&.dragging]:opacity-40">
+            <span class="cursor-grab text-slate-400 dark:text-slate-500" title="Drag to reorder"><svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.25"/><circle cx="10.5" cy="3.5" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="12.5" r="1.25"/><circle cx="10.5" cy="12.5" r="1.25"/></svg></span>
+            <span class="flex-1"><span class="font-medium">Extension options</span>
+                <span class="block text-sm text-slate-500 dark:text-slate-400">The gear: opens this page. Always shown.</span></span>
+            <span class="flex flex-none flex-col">
+              <button type="button" data-move="-1" aria-label="Move Extension options up" title="Move up" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9650;</button>
+              <button type="button" data-move="1" aria-label="Move Extension options down" title="Move down" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9660;</button>
+            </span>
+          </li>
+          <li data-item="pin" draggable="true"
+            class="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900 [&.dragging]:opacity-40">
+            <span class="cursor-grab text-slate-400 dark:text-slate-500" title="Drag to reorder"><svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.25"/><circle cx="10.5" cy="3.5" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="12.5" r="1.25"/><circle cx="10.5" cy="12.5" r="1.25"/></svg></span>
+            <label class="flex flex-1 cursor-pointer items-center justify-between gap-4">
+              <span><span class="font-medium">Pin</span>
+                <span class="block text-sm text-slate-500 dark:text-slate-400">Keeps the overlay open at the top centre of the page; clicking it again puts it back where it was. Turning it off also unpins the overlay.</span></span>
+              <input type="checkbox" role="switch" data-setting="featurePin" class="switch">
+            </label>
+            <span class="flex flex-none flex-col">
+              <button type="button" data-move="-1" aria-label="Move Pin up" title="Move up" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9650;</button>
+              <button type="button" data-move="1" aria-label="Move Pin down" title="Move down" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9660;</button>
+            </span>
+          </li>
+          <li data-item="sleep-day" draggable="true"
+            class="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900 [&.dragging]:opacity-40">
+            <span class="cursor-grab text-slate-400 dark:text-slate-500" title="Drag to reorder"><svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.25"/><circle cx="10.5" cy="3.5" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="12.5" r="1.25"/><circle cx="10.5" cy="12.5" r="1.25"/></svg></span>
+            <label class="flex flex-1 cursor-pointer items-center justify-between gap-4">
+              <span><span class="font-medium">Sleep until the end of the day</span>
+                <span class="block text-sm text-slate-500 dark:text-slate-400">Stops executing until midnight, even inside the time window.</span></span>
+              <input type="checkbox" role="switch" data-setting="featureSleepDay" class="switch">
+            </label>
+            <span class="flex flex-none flex-col">
+              <button type="button" data-move="-1" aria-label="Move Sleep until the end of the day up" title="Move up" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9650;</button>
+              <button type="button" data-move="1" aria-label="Move Sleep until the end of the day down" title="Move down" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9660;</button>
+            </span>
+          </li>
+          <li data-item="off" draggable="true"
+            class="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900 [&.dragging]:opacity-40">
+            <span class="cursor-grab text-slate-400 dark:text-slate-500" title="Drag to reorder"><svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.25"/><circle cx="10.5" cy="3.5" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="12.5" r="1.25"/><circle cx="10.5" cy="12.5" r="1.25"/></svg></span>
+            <label class="flex flex-1 cursor-pointer items-center justify-between gap-4">
+              <span><span class="font-medium">Sleep for 1 hour</span>
+                <span class="block text-sm text-slate-500 dark:text-slate-400">Stops executing for the next hour.</span></span>
+              <input type="checkbox" role="switch" data-setting="featureSleepHour" class="switch">
+            </label>
+            <span class="flex flex-none flex-col">
+              <button type="button" data-move="-1" aria-label="Move Sleep for 1 hour up" title="Move up" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9650;</button>
+              <button type="button" data-move="1" aria-label="Move Sleep for 1 hour down" title="Move down" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9660;</button>
+            </span>
+          </li>
+          <li data-item="on" draggable="true"
+            class="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900 [&.dragging]:opacity-40">
+            <span class="cursor-grab text-slate-400 dark:text-slate-500" title="Drag to reorder"><svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.25"/><circle cx="10.5" cy="3.5" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="12.5" r="1.25"/><circle cx="10.5" cy="12.5" r="1.25"/></svg></span>
+            <label class="flex flex-1 cursor-pointer items-center justify-between gap-4">
+              <span><span class="font-medium">Run for 1 hour</span>
+                <span class="block text-sm text-slate-500 dark:text-slate-400">Executes every minute for the next hour, even outside the time window.</span></span>
+              <input type="checkbox" role="switch" data-setting="featureRunHour" class="switch">
+            </label>
+            <span class="flex flex-none flex-col">
+              <button type="button" data-move="-1" aria-label="Move Run for 1 hour up" title="Move up" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9650;</button>
+              <button type="button" data-move="1" aria-label="Move Run for 1 hour down" title="Move down" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9660;</button>
+            </span>
+          </li>
+          <li data-item="resume" draggable="true"
+            class="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900 [&.dragging]:opacity-40">
+            <span class="cursor-grab text-slate-400 dark:text-slate-500" title="Drag to reorder"><svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.25"/><circle cx="10.5" cy="3.5" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="12.5" r="1.25"/><circle cx="10.5" cy="12.5" r="1.25"/></svg></span>
+            <label class="flex flex-1 cursor-pointer items-center justify-between gap-4">
+              <span><span class="font-medium">Back to schedule</span>
+                <span class="block text-sm text-slate-500 dark:text-slate-400">Cancels a sleep or run, going back to the normal schedule.</span></span>
+              <input type="checkbox" role="switch" data-setting="featureResume" class="switch">
+            </label>
+            <span class="flex flex-none flex-col">
+              <button type="button" data-move="-1" aria-label="Move Back to schedule up" title="Move up" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9650;</button>
+              <button type="button" data-move="1" aria-label="Move Back to schedule down" title="Move down" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9660;</button>
+            </span>
+          </li>
+          <li data-item="enable" draggable="true"
+            class="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900 [&.dragging]:opacity-40">
+            <span class="cursor-grab text-slate-400 dark:text-slate-500" title="Drag to reorder"><svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.25"/><circle cx="10.5" cy="3.5" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="12.5" r="1.25"/><circle cx="10.5" cy="12.5" r="1.25"/></svg></span>
+            <label class="flex flex-1 cursor-pointer items-center justify-between gap-4">
+              <span><span class="font-medium">Enable the normal schedule</span>
+                <span class="block text-sm text-slate-500 dark:text-slate-400">Turns on Executing enabled.</span></span>
+              <input type="checkbox" role="switch" data-setting="featureEnable" class="switch">
+            </label>
+            <span class="flex flex-none flex-col">
+              <button type="button" data-move="-1" aria-label="Move Enable the normal schedule up" title="Move up" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9650;</button>
+              <button type="button" data-move="1" aria-label="Move Enable the normal schedule down" title="Move down" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9660;</button>
+            </span>
+          </li>
+          <li data-item="disable" draggable="true"
+            class="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900 [&.dragging]:opacity-40">
+            <span class="cursor-grab text-slate-400 dark:text-slate-500" title="Drag to reorder"><svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.25"/><circle cx="10.5" cy="3.5" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="12.5" r="1.25"/><circle cx="10.5" cy="12.5" r="1.25"/></svg></span>
+            <label class="flex flex-1 cursor-pointer items-center justify-between gap-4">
+              <span><span class="font-medium">Disable the normal schedule</span>
+                <span class="block text-sm text-slate-500 dark:text-slate-400">Turns off Executing enabled.</span></span>
+              <input type="checkbox" role="switch" data-setting="featureDisable" class="switch">
+            </label>
+            <span class="flex flex-none flex-col">
+              <button type="button" data-move="-1" aria-label="Move Disable the normal schedule up" title="Move up" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9650;</button>
+              <button type="button" data-move="1" aria-label="Move Disable the normal schedule down" title="Move down" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9660;</button>
+            </span>
+          </li>
+          </ol>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-4 px-5 py-3">
+          <span><span class="font-medium">Position</span>
+            <span id="overlayPositionText" class="block text-sm text-slate-500 dark:text-slate-400">Drag the badge to move it. Each computer remembers its own spot.</span></span>
+          <button type="button" id="resetOverlayPosition"
+            class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">Reset position</button>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-4 px-5 py-3">
+          <span><span class="font-medium" id="overlayScaleLabel">Size</span>
+            <span class="block text-sm text-slate-500 dark:text-slate-400">Makes the badge and its icons bigger or smaller. Ctrl+scroll (&#8984;+scroll on a Mac) or a pinch over the badge does the same. Each computer remembers its own.</span></span>
+          <!-- Stepper: − [ 100 % ] +, in steps of 10. Typing a number works too. -->
+          <div class="flex h-9 items-stretch overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/30 dark:border-slate-700 dark:bg-slate-800">
+            <button type="button" data-scale-step="-10" aria-label="Smaller" title="Smaller"
+              class="flex w-9 items-center justify-center self-stretch text-lg leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:bg-slate-100 focus-visible:outline-none disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white dark:focus-visible:bg-slate-700 border-r border-slate-200 dark:border-slate-700">&minus;</button>
+            <label class="flex cursor-text items-center gap-1 px-2">
+              <input type="number" id="overlayScale" min="70" max="200" step="10" inputmode="numeric" aria-labelledby="overlayScaleLabel"
+                class="w-12 bg-transparent text-right font-semibold tabular-nums text-slate-900 [appearance:textfield] focus:outline-none dark:text-white [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+              <span class="text-sm text-slate-500 dark:text-slate-400">%</span>
+            </label>
+            <button type="button" data-scale-step="10" aria-label="Bigger" title="Bigger"
+              class="flex w-9 items-center justify-center self-stretch text-lg leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:bg-slate-100 focus-visible:outline-none disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white dark:focus-visible:bg-slate-700 border-l border-slate-200 dark:border-slate-700">+</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Status -->
     <section class="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-800">

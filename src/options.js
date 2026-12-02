@@ -1,6 +1,9 @@
 import { effectiveState, parseTime } from './schedule.js';
 import { compilePattern, urlMatches } from './match.js';
-import { getSettings, saveSettings, userScriptsAvailable, MAX_CODE_BYTES } from './settings.js';
+import {
+  getSettings, saveSettings, userScriptsAvailable, MAX_CODE_BYTES,
+  overlayOrder, overlayScale, OVERLAY_SCALE, OVERLAY_POSITION_KEY, OVERLAY_PINNED_KEY, OVERLAY_SCALE_KEY,
+} from './settings.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -117,6 +120,8 @@ async function fillForm() {
   // Leave the field being typed in alone, so a synced change doesn't wipe unsaved edits.
   for (const id of CHECKBOXES) $(id).checked = settings[id];
   for (const id of TEXT_FIELDS) if (document.activeElement !== $(id)) $(id).value = settings[id];
+  for (const box of featureBoxes()) box.checked = settings[box.dataset.setting] !== false;
+  overlayIcons.render(settings.overlayOrder);
   updateHint();
   updateUrlHint();
   updateCodeHint();
@@ -124,14 +129,161 @@ async function fillForm() {
 
 let saveStatusTimer;
 
+/** Briefly shows a message (e.g. "Saved") in the header. */
+function flash(text) {
+  const el = $('saveStatus');
+  el.textContent = text;
+  clearTimeout(saveStatusTimer);
+  saveStatusTimer = setTimeout(() => { el.textContent = ''; }, 1500);
+}
+
 /** Saves some settings and briefly shows "Saved" in the header. */
 async function save(partial) {
   await saveSettings(partial);
-  const el = $('saveStatus');
-  el.textContent = 'Saved';
-  clearTimeout(saveStatusTimer);
-  saveStatusTimer = setTimeout(() => { el.textContent = ''; }, 1500);
+  flash('Saved');
   renderStatus();
+}
+
+// ---- Overlay: icon order and switches (synced) --------------------------------
+// Ported from the Google Calendar Enhancements options page.
+
+/** The overlay icons' on/off switches. */
+const featureBoxes = () => document.querySelectorAll('#overlayOrder [data-setting]');
+
+/**
+ * A list reordered by dragging or with each row's up/down arrows, saved as
+ * the setting `key`; `normalize` turns a saved order into a full one.
+ */
+function orderList(list, key, normalize) {
+  const current = () => [...list.children].map((li) => li.dataset.item);
+
+  function syncButtons() {
+    const rows = [...list.children];
+    rows.forEach((li, i) => {
+      li.querySelector('[data-move="-1"]').disabled = i === 0;
+      li.querySelector('[data-move="1"]').disabled = i === rows.length - 1;
+    });
+  }
+
+  function render(order) {
+    const want = normalize(order);
+    // Only touch the list when it differs, so a focused switch keeps its focus.
+    if (want.join() !== current().join()) {
+      for (const id of want) list.append(list.querySelector(`[data-item="${id}"]`));
+    }
+    syncButtons();
+  }
+
+  function saveOrder() {
+    syncButtons();
+    save({ [key]: current() });
+  }
+
+  list.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-move]');
+    if (!b) return;
+    const li = b.closest('li');
+    if (b.dataset.move === '-1') li.previousElementSibling?.before(li);
+    else li.nextElementSibling?.after(li);
+    saveOrder();
+    // Moving the row can drop focus; keep it on an arrow that still works.
+    (b.disabled ? li.querySelector('[data-move]:not(:disabled)') : b).focus();
+  });
+
+  let dragged = null;
+  let orderBeforeDrag = '';
+  list.addEventListener('dragstart', (e) => {
+    dragged = e.target.closest('li');
+    if (!dragged) return;
+    orderBeforeDrag = current().join();
+    dragged.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', dragged.dataset.item);
+  });
+  list.addEventListener('dragover', (e) => {
+    if (!dragged) return;
+    e.preventDefault();
+    const over = e.target.closest('li');
+    if (!over || over === dragged || over.parentElement !== list) return;
+    const r = over.getBoundingClientRect();
+    if (e.clientY < r.top + r.height / 2) over.before(dragged);
+    else over.after(dragged);
+  });
+  list.addEventListener('drop', (e) => e.preventDefault());
+  list.addEventListener('dragend', () => {
+    if (!dragged) return;
+    dragged.classList.remove('dragging');
+    dragged = null;
+    if (current().join() !== orderBeforeDrag) saveOrder();
+  });
+
+  return { render };
+}
+
+const overlayIcons = orderList($('overlayOrder'), 'overlayOrder', overlayOrder);
+
+// ---- Overlay: position and size (per computer, in chrome.storage.local) -------
+
+async function renderPosition() {
+  const got = await chrome.storage.local.get([OVERLAY_POSITION_KEY, OVERLAY_PINNED_KEY]);
+  const moved = Boolean(got[OVERLAY_POSITION_KEY]);
+  const pinned = Boolean(got[OVERLAY_PINNED_KEY]);
+  $('resetOverlayPosition').disabled = !moved && !pinned;
+  $('overlayPositionText').textContent = pinned
+    ? 'Pinned to the top of the page on this computer. Click the pin, or Reset position, to put it back in a corner.'
+    : moved
+      ? 'Moved on this computer. Drag the badge to move it again.'
+      : 'In the bottom-right corner. Drag the badge to move it; each computer remembers its own spot.';
+}
+
+const scaleButtons = () => document.querySelectorAll('[data-scale-step]');
+
+function showScale(percent) {
+  $('overlayScale').value = percent;
+  for (const b of scaleButtons()) {
+    b.disabled = Number(b.dataset.scaleStep) < 0 ? percent <= OVERLAY_SCALE.min : percent >= OVERLAY_SCALE.max;
+  }
+}
+
+async function renderScale() {
+  showScale(overlayScale((await chrome.storage.local.get(OVERLAY_SCALE_KEY))[OVERLAY_SCALE_KEY]));
+}
+
+async function saveScale(percent) {
+  const value = overlayScale(percent);
+  showScale(value);
+  if (value === OVERLAY_SCALE.normal) await chrome.storage.local.remove(OVERLAY_SCALE_KEY);
+  else await chrome.storage.local.set({ [OVERLAY_SCALE_KEY]: value });
+  flash('Saved');
+}
+
+function initOverlayLayout() {
+  // Also unpins it.
+  $('resetOverlayPosition').addEventListener('click', async () => {
+    await chrome.storage.local.remove([OVERLAY_POSITION_KEY, OVERLAY_PINNED_KEY]);
+    flash('Position reset');
+  });
+  $('overlayScale').addEventListener('change', () => {
+    const input = $('overlayScale');
+    if (input.value === '') renderScale();
+    else saveScale(Number(input.value));
+  });
+  // − and + go to the next step of 10, rounding an odd number to it.
+  for (const b of scaleButtons()) {
+    b.addEventListener('click', () => {
+      const step = Number(b.dataset.scaleStep);
+      const now = Number($('overlayScale').value) || OVERLAY_SCALE.normal;
+      saveScale(step < 0 ? Math.ceil(now / 10) * 10 - 10 : Math.floor(now / 10) * 10 + 10);
+    });
+  }
+  // Dragged, pinned or resized in a tab (or reset here).
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (changes[OVERLAY_POSITION_KEY] || changes[OVERLAY_PINNED_KEY]) renderPosition();
+    if (changes[OVERLAY_SCALE_KEY]) renderScale();
+  });
+  renderPosition();
+  renderScale();
 }
 
 async function init() {
@@ -165,6 +317,10 @@ async function init() {
   for (const id of CHECKBOXES) {
     $(id).addEventListener('change', () => save({ [id]: $(id).checked }));
   }
+  for (const box of featureBoxes()) {
+    box.addEventListener('change', () => save({ [box.dataset.setting]: box.checked }));
+  }
+  initOverlayLayout();
   for (const id of ['startTime', 'stopTime']) {
     $(id).addEventListener('change', () => {
       if (parseTime($(id).value) !== null) save({ [id]: $(id).value });

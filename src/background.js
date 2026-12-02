@@ -4,7 +4,7 @@
 
 import { effectiveState, endOfDay, nextMinuteBoundary, OVERRIDE_MS } from './schedule.js';
 import { urlMatches } from './match.js';
-import { getSettings, userScriptsAvailable } from './settings.js';
+import { getSettings, userScriptsAvailable, overlayOrder, hiddenOverlayIcons } from './settings.js';
 import { setIndicator, TITLE_PREFIX } from './indicator.js';
 
 const ALARM_NAME = 'execute-tick';
@@ -121,11 +121,14 @@ function indicatorState(settings) {
     overrideAction: override ? (override.span === 'day' ? 'sleep-day' : override.mode) : null,
     enabled: Boolean(settings.enabled),
     label,
+    order: overlayOrder(settings.overlayOrder),
+    hiddenIcons: hiddenOverlayIcons(settings),
   };
 }
 
 const NOTHING = {
   prefix: TITLE_PREFIX, title: false, overlay: null, overridden: false, overrideMode: null, overrideAction: null, enabled: false, label: '',
+  order: overlayOrder(), hiddenIcons: [],
 };
 
 async function applyIndicator(tabId, state) {

@@ -28,6 +28,7 @@ valid (such as an invalid URL pattern) isn't saved, and the hint under it says w
 | Start / Stop      | Local-time window (24h). Executes at the start minute, stops at the stop minute. |
 | URL pattern       | Required. A regular expression tested (case-insensitive) against each open tab's full URL. Execution only runs in tabs that match. |
 | Indicators        | Turn the tab-title ⏱ and the page overlay on or off (both on by default). See below. |
+| Overlay           | The overlay's icons (their order, and which show), its position and its size. See below. |
 | Code to execute   | The JavaScript run in each matching tab every minute. See below. Starts as the keydown snippet. |
 
 Window rules:
@@ -70,11 +71,12 @@ executing stops.
 Hover it and it slides open into a row of icon buttons, with the state icon staying on the right.
 Each button shows its name in a tooltip as soon as you hover it.
 Hover the state icon for the details: the time window, and while executing, the time and result of
-the last execution in that tab. The buttons, left to right:
+the last execution in that tab. The buttons, left to right by default:
 
 | Button                  | What it does                                                                 |
 |-------------------------|------------------------------------------------------------------------------|
 | ⚙ Extension options     | Opens the settings page.                                                     |
+| 📌 Pin                  | Pins the overlay to the top centre of the page, always open. Click it again to put it back where it was. |
 | ⤓ Sleep until the end of the day | Stops executing until midnight (local time), even inside the time window. |
 | ☾ Sleep for 1 hour      | Stops executing for the next hour, even inside the time window.             |
 | ▷ Run for 1 hour        | Executes every minute for the next hour, even outside the time window or when "Executing enabled" is off. Runs once immediately. |
@@ -88,6 +90,21 @@ small amber dot and the state icon's tooltip says when it ends. When it ends, it
 normal schedule on its own.
 Overrides sync like the settings, so they apply in every signed-in Chrome. To cancel one early, use
 **Back to schedule** in the overlay.
+
+**Arranging the overlay.** These work like the overlay in Google Calendar Enhancements:
+
+- **Move it**: drag the badge anywhere in the window (a press that moves less than a few pixels is
+  still a click). It stays inside the window, and tooltips open on the side with room.
+- **Pin it**: the pin icon puts it at the top centre of the page, always open and not draggable.
+- **Resize it**: Ctrl+scroll (⌘+scroll on a Mac) or a trackpad pinch over the badge, in steps of
+  10% from 70% to 200%, instead of zooming the page. A note shows the new size.
+- **Reorder or hide icons**: under **Overlay** on the settings page, drag the icons (or use the
+  arrows) to change their order, and switch off any you don't want. The gear always shows, and the
+  state icon always stays at the right-hand end. Switching off the pin also unpins the overlay.
+
+The order and the switches sync like the other settings. The position, pin and size are kept per
+computer (screens differ) and shared by every matching tab on it. **Overlay** on the settings page
+also has **Reset position** (which unpins it too) and a **Size** stepper.
 
 The overlay sits in its own shadow DOM so it doesn't pick up or affect the page's styles.
 
@@ -157,7 +174,7 @@ src/background.js   service worker: alarm + execute()
 src/schedule.js     pure time-window helpers (unit tested)
 src/match.js        URL-pattern matching (unit tested)
 src/indicator.js    tab-title prefix and corner badge injected into active tabs
-src/settings.js     defaults + chrome.storage helpers
+src/settings.js     defaults, overlay order and size helpers, chrome.storage helpers (unit tested)
 src/options.*       settings / status page (also the toolbar popup)
 styles/             Tailwind source for src/options.css
 test/               Node unit tests

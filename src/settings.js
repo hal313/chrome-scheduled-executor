@@ -58,7 +58,7 @@ export const OVERLAY_FEATURES = Object.freeze({
 // Where the badge was dragged to: { right, bottom } in pixels from the
 // window's right and bottom edges. Missing means the bottom-right corner.
 export const OVERLAY_POSITION_KEY = 'overlayPosition';
-// Whether the overlay is pinned to the top centre of the page (always open).
+// Whether the overlay is pinned open (its icons always showing, wherever it is).
 export const OVERLAY_PINNED_KEY = 'overlayPinned';
 // The overlay's size: a percentage (100 = the usual size).
 export const OVERLAY_SCALE_KEY = 'overlayScale';

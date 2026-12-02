@@ -2,7 +2,7 @@ import { effectiveState, parseTime } from './schedule.js';
 import { compilePattern, urlMatches } from './match.js';
 import {
   getSettings, saveSettings, userScriptsAvailable, MAX_CODE_BYTES,
-  overlayOrder, overlayScale, OVERLAY_SCALE, OVERLAY_POSITION_KEY, OVERLAY_PINNED_KEY, OVERLAY_SCALE_KEY,
+  overlayOrder, overlayScale, OVERLAY_SCALE, OVERLAY_POSITION_KEY, OVERLAY_SCALE_KEY,
 } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
@@ -225,13 +225,10 @@ const overlayIcons = orderList($('overlayOrder'), 'overlayOrder', overlayOrder);
 // ---- Overlay: position and size (per computer, in chrome.storage.local) -------
 
 async function renderPosition() {
-  const got = await chrome.storage.local.get([OVERLAY_POSITION_KEY, OVERLAY_PINNED_KEY]);
+  const got = await chrome.storage.local.get(OVERLAY_POSITION_KEY);
   const moved = Boolean(got[OVERLAY_POSITION_KEY]);
-  const pinned = Boolean(got[OVERLAY_PINNED_KEY]);
-  $('resetOverlayPosition').disabled = !moved && !pinned;
-  $('overlayPositionText').textContent = pinned
-    ? 'Pinned to the top of the page on this computer. Click the pin, or Reset position, to put it back in a corner.'
-    : moved
+  $('resetOverlayPosition').disabled = !moved;
+  $('overlayPositionText').textContent = moved
       ? 'Moved on this computer. Drag the badge to move it again.'
       : 'In the bottom-right corner. Drag the badge to move it; each computer remembers its own spot.';
 }
@@ -258,9 +255,8 @@ async function saveScale(percent) {
 }
 
 function initOverlayLayout() {
-  // Also unpins it.
   $('resetOverlayPosition').addEventListener('click', async () => {
-    await chrome.storage.local.remove([OVERLAY_POSITION_KEY, OVERLAY_PINNED_KEY]);
+    await chrome.storage.local.remove(OVERLAY_POSITION_KEY);
     flash('Position reset');
   });
   $('overlayScale').addEventListener('change', () => {
@@ -279,7 +275,7 @@ function initOverlayLayout() {
   // Dragged, pinned or resized in a tab (or reset here).
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    if (changes[OVERLAY_POSITION_KEY] || changes[OVERLAY_PINNED_KEY]) renderPosition();
+    if (changes[OVERLAY_POSITION_KEY]) renderPosition();
     if (changes[OVERLAY_SCALE_KEY]) renderScale();
   });
   renderPosition();

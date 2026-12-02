@@ -7,7 +7,7 @@
 // The icons' order, and which show, are set on the options page.
 //
 // Like the Google Calendar Enhancements overlay, the badge can be dragged
-// anywhere in the window, pinned to the top centre of the page (always open),
+// anywhere in the window, pinned open (its icons showing without hovering),
 // and resized (Ctrl/⌘+scroll or a pinch over it, or Size on the options page).
 // Its position, pin and size are kept per computer in chrome.storage.local and
 // shared by every matching tab.
@@ -103,10 +103,9 @@ export function setIndicator(state) {
         }
         .clip { display: flex; align-items: center; overflow: hidden; min-width: 0; }
         .wrap:hover .badge, .wrap:focus-within .badge, .wrap.pinned .badge { opacity: 1; max-width: 480px; padding-left: 2px; }
-        /* Pinned to the top of the page: always open, and not draggable. */
+        /* Pinned: always open, wherever it is. */
         .wrap.pinned .ops { display: flex; }
         .clip { cursor: grab; }
-        .wrap.pinned .clip { cursor: default; }
         .wrap.dragging, .wrap.dragging * { cursor: grabbing !important; }
         .wrap.dragging .op::after { display: none; }
         .icon { flex: none; width: 12px; text-align: center; }
@@ -172,7 +171,7 @@ export function setIndicator(state) {
             <button type="button" class="op" data-action="options" data-tip="Extension options" aria-label="Extension options">
               <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a8.2 8.2 0 0 1 .701.031C9.444.095 9.99.645 10.16 1.29l.288 1.107c.018.066.079.158.212.224.231.114.454.243.668.386.123.082.233.09.299.071l1.103-.303c.644-.176 1.392.021 1.82.63.27.385.506.792.704 1.218.315.675.111 1.422-.364 1.891l-.814.806c-.049.048-.098.147-.088.294.016.257.016.515 0 .772-.01.147.038.246.088.294l.814.806c.475.469.679 1.216.364 1.891a7.977 7.977 0 0 1-.704 1.217c-.428.61-1.176.807-1.82.63l-1.102-.302c-.067-.019-.177-.011-.3.071a5.909 5.909 0 0 1-.668.386c-.133.066-.194.158-.211.224l-.29 1.106c-.168.646-.715 1.196-1.458 1.26a8.006 8.006 0 0 1-1.402 0c-.743-.064-1.289-.614-1.458-1.26l-.289-1.106c-.018-.066-.079-.158-.212-.224a5.738 5.738 0 0 1-.668-.386c-.123-.082-.233-.09-.299-.071l-1.103.303c-.644.176-1.392-.021-1.82-.63a8.12 8.12 0 0 1-.704-1.218c-.315-.675-.111-1.422.363-1.891l.815-.806c.05-.048.098-.147.088-.294a6.214 6.214 0 0 1 0-.772c.01-.147-.038-.246-.088-.294l-.815-.806C.635 6.045.431 5.298.746 4.623a7.92 7.92 0 0 1 .704-1.217c.428-.61 1.176-.807 1.82-.63l1.102.302c.067.019.177.011.3-.071.214-.143.437-.272.668-.386.133-.066.194-.158.211-.224l.29-1.106C6.009.645 6.556.095 7.299.03 7.53.01 7.764 0 8 0Zm-.571 1.525c-.036.003-.108.036-.137.146l-.289 1.105c-.147.561-.549.967-.998 1.189-.173.086-.34.183-.5.29-.417.278-.97.423-1.529.27l-1.103-.303c-.109-.03-.175.016-.195.045-.22.312-.412.644-.573.99-.014.031-.021.11.059.19l.815.806c.411.406.562.957.53 1.456a4.709 4.709 0 0 0 0 .582c.032.499-.119 1.05-.53 1.456l-.815.806c-.081.08-.073.159-.059.19.162.346.353.677.573.989.02.03.085.076.195.046l1.102-.303c.56-.153 1.113-.008 1.53.27.161.107.328.204.501.29.447.222.85.629.997 1.189l.289 1.105c.029.109.101.143.137.146a6.6 6.6 0 0 0 1.142 0c.036-.003.108-.036.137-.146l.289-1.105c.147-.561.549-.967.998-1.189.173-.086.34-.183.5-.29.417-.278.97-.423 1.529-.27l1.103.303c.109.029.175-.016.195-.045.22-.313.411-.644.573-.99.014-.031.021-.11-.059-.19l-.815-.806c-.411-.406-.562-.957-.53-1.456a4.709 4.709 0 0 0 0-.582c-.032-.499.119-1.05.53-1.456l.815-.806c.081-.08.073-.159.059-.19a6.464 6.464 0 0 0-.573-.989c-.02-.03-.085-.076-.195-.046l-1.102.303c-.56.153-1.113.008-1.53-.27a4.44 4.44 0 0 0-.501-.29c-.447-.222-.85-.629-.997-1.189l-.289-1.105c-.029-.11-.101-.143-.137-.146a6.6 6.6 0 0 0-1.142 0ZM11 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9.5 8a1.5 1.5 0 1 0-3.001.001A1.5 1.5 0 0 0 9.5 8Z"/></svg>
             </button>
-            <button type="button" class="op" data-action="pin" data-tip="Pin to the top of the page" aria-label="Pin the overlay to the top of the page">
+            <button type="button" class="op" data-action="pin" data-tip="Pin the overlay open" aria-label="Pin the overlay open">
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.75 1.75l4.5 4.5-1.75.5-2.75 2.75.5 3-1.25 1.25-6.75-6.75L3.5 5.75l3 .5 2.75-2.75Z"/><path d="M5.25 10.75 1.75 14.25"/></svg>
             </button>
             <button type="button" class="op" data-action="sleep-day" data-tip="Sleep until the end of the day" aria-label="Sleep until the end of the day" aria-pressed="false">
@@ -252,8 +251,8 @@ export function setIndicator(state) {
   // Ported from the Google Calendar Enhancements overlay. Drag the badge
   // (a press that moves under 4px is a click). The spot is kept as distances
   // from the right and bottom edges, so the default corner stays put when the
-  // window resizes; it's clamped to the window. The pin puts the badge at the
-  // top centre, always open and not draggable; clicking it again puts it back.
+  // window resizes; it's clamped to the window. The pin keeps the badge open
+  // where it is (it can still be dragged); clicking it again lets it close.
   // The size is CSS zoom on the whole overlay. All three are saved per
   // computer in chrome.storage.local, so every matching tab follows along.
   // Returns { update(state), togglePin(), destroy() }.
@@ -264,7 +263,6 @@ export function setIndicator(state) {
     const SCALE_KEY = 'overlayScale';
     const SCALE = { min: 70, max: 200, step: 10, normal: 100 };
     const EDGE = 4;      // closest the badge gets to the window's edges
-    const PIN_TOP = 8;   // pinned: distance from the top of the window
     const TIP_ROOM = 260; // about how far a tooltip reaches left of its button
 
     const wrap = root.querySelector('.wrap');
@@ -311,27 +309,9 @@ export function setIndicator(state) {
       if (Math.abs(innerHeight - rect.bottom - b) > 1) wrap.style.bottom = `${b}px`;
     }
 
-    // Pinned: centred at the top of the window, checked like setOffsets.
-    function setPinnedOffsets() {
-      const l = Math.max(EDGE, (innerWidth - badge.getBoundingClientRect().width) / 2);
-      wrap.style.right = wrap.style.bottom = 'auto';
-      wrap.style.left = `${l / zoom}px`;
-      wrap.style.top = `${PIN_TOP / zoom}px`;
-      const rect = wrap.getBoundingClientRect();
-      if (Math.abs(rect.left - l) > 1) wrap.style.left = `${l}px`;
-      if (Math.abs(rect.top - PIN_TOP) > 1) wrap.style.top = `${PIN_TOP}px`;
-    }
-
-    // Moves the badge to `pos` (or, pinned, to the top centre), kept inside
-    // the window, and points tooltips toward the side with room. Returns the
-    // spot it ended up at.
+    // Moves the badge to `pos`, kept inside the window, and points tooltips
+    // toward the side with room. Returns the spot it ended up at.
     function place() {
-      if (pinned) {
-        setPinnedOffsets();
-        wrap.classList.add('below');
-        wrap.classList.toggle('flip-x', wrap.getBoundingClientRect().right < TIP_ROOM * zoom);
-        return pos;
-      }
       const { right, bottom } = pos ?? { right: 10, bottom: 10 };
       const r = clamp(right, EDGE, Math.max(EDGE, innerWidth - openWidth() * zoom - EDGE));
       const b = clamp(bottom, EDGE, Math.max(EDGE, innerHeight - badge.getBoundingClientRect().height - EDGE));
@@ -360,8 +340,8 @@ export function setIndicator(state) {
       wrap.classList.toggle('pinned', pinned);
       pinButton.classList.toggle('on', pinned);
       pinButton.setAttribute('aria-pressed', String(pinned));
-      pinButton.setAttribute('aria-label', pinned ? 'Unpin the overlay' : 'Pin the overlay to the top of the page');
-      pinButton.dataset.tip = pinned ? 'Unpin: put the overlay back where it was' : 'Pin to the top of the page';
+      pinButton.setAttribute('aria-label', pinned ? 'Unpin the overlay' : 'Pin the overlay open');
+      pinButton.dataset.tip = pinned ? 'Unpin: let the overlay close' : 'Pin the overlay open';
       place();
     }
 
@@ -417,7 +397,7 @@ export function setIndicator(state) {
     }, { passive: false });
 
     badge.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || pinned) return; // a pinned badge stays put
+      if (e.button !== 0) return;
       const rect = wrap.getBoundingClientRect();
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, right: innerWidth - rect.right, bottom: innerHeight - rect.bottom, moved: false };
     });
@@ -455,9 +435,6 @@ export function setIndicator(state) {
       }
     }, true);
 
-    // The badge widens as it opens and as icons come and go; keep it centred.
-    const watcher = new ResizeObserver(() => { if (pinned) place(); });
-    watcher.observe(badge);
     addEventListener('resize', place);
 
     // Changes from another tab, or the options page (Reset position, Size).
@@ -491,7 +468,6 @@ export function setIndicator(state) {
     applyPinned(false);
 
     function destroy() {
-      watcher.disconnect();
       removeEventListener('resize', place);
       clearTimeout(scaleSaveTimer);
       clearTimeout(noteTimer);

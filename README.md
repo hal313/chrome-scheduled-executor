@@ -76,7 +76,7 @@ the last execution in that tab. The buttons, left to right by default:
 | Button                  | What it does                                                                 |
 |-------------------------|------------------------------------------------------------------------------|
 | ⚙ Extension options     | Opens the settings page.                                                     |
-| 📌 Pin                  | Pins the overlay to the top centre of the page, always open. Click it again to put it back where it was. |
+| 📌 Pin                  | Pins the overlay open where it is, with its icons always showing. Click it again to let it close. |
 | ⤓ Sleep until the end of the day | Stops executing until midnight (local time), even inside the time window. |
 | ☾ Sleep for 1 hour      | Stops executing for the next hour, even inside the time window.             |
 | ▷ Run for 1 hour        | Executes every minute for the next hour, even outside the time window or when "Executing enabled" is off. Runs once immediately. |
@@ -95,7 +95,8 @@ Overrides sync like the settings, so they apply in every signed-in Chrome. To ca
 
 - **Move it**: drag the badge anywhere in the window (a press that moves less than a few pixels is
   still a click). It stays inside the window, and tooltips open on the side with room.
-- **Pin it**: the pin icon puts it at the top centre of the page, always open and not draggable.
+- **Pin it**: the pin icon keeps it open where it is, with its icons showing without hovering. It
+  can still be dragged; click the pin again to let it close.
 - **Resize it**: Ctrl+scroll (⌘+scroll on a Mac) or a trackpad pinch over the badge, in steps of
   10% from 70% to 200%, instead of zooming the page. A note shows the new size.
 - **Reorder or hide icons**: under **Overlay** on the settings page, drag the icons (or use the
@@ -104,7 +105,7 @@ Overrides sync like the settings, so they apply in every signed-in Chrome. To ca
 
 The order and the switches sync like the other settings. The position, pin and size are kept per
 computer (screens differ) and shared by every matching tab on it. **Overlay** on the settings page
-also has **Reset position** (which unpins it too) and a **Size** stepper.
+also has **Reset position** and a **Size** stepper.
 
 The overlay sits in its own shadow DOM so it doesn't pick up or affect the page's styles.
 

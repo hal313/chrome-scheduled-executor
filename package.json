@@ -1,16 +1,25 @@
 {
-  "name": "scheduled-executor-extension",
-  "version": "1.0.0",
+  "name": "scheduled-executor",
+  "version": "1.10.0",
   "private": true,
-  "description": "Chrome extension that executes code every minute between a start and stop time.",
+  "description": "Chrome extension that executes code every minute in matching tabs, between a start and stop time.",
   "type": "module",
   "scripts": {
+    "build:css": "tailwindcss -i src/options/tailwind.css -o src/options/options.css --minify",
+    "watch:css": "tailwindcss -i src/options/tailwind.css -o src/options/options.css --watch",
+    "lint": "eslint",
+    "package": "npm run lint && npm run build:css && node ext/scripts/package.js",
     "test": "node --test test/*.test.js",
-    "build:css": "tailwindcss -i styles/options.tailwind.css -o src/options.css --minify",
-    "watch:css": "tailwindcss -i styles/options.tailwind.css -o src/options.css --watch"
+    "deploy": "node ext/scripts/deploy.js"
+  },
+  "engines": {
+    "node": ">=20"
   },
   "devDependencies": {
-    "@tailwindcss/cli": "4.1.11",
-    "tailwindcss": "4.1.11"
+    "@eslint/js": "^10.0.1",
+    "@tailwindcss/cli": "^4.3.5",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "tailwindcss": "^4.3.5"
   }
 }

@@ -1,9 +1,10 @@
-import { effectiveState, parseTime } from './schedule.js';
-import { compilePattern, urlMatches } from './match.js';
+import { effectiveState, parseTime } from '../scripts/schedule.js';
+import { compilePattern, urlMatches } from '../scripts/match.js';
 import {
   getSettings, saveSettings, userScriptsAvailable, MAX_CODE_BYTES,
   overlayOrder, overlayScale, OVERLAY_SCALE, OVERLAY_POSITION_KEY, OVERLAY_SCALE_KEY,
-} from './settings.js';
+  settingsExport, settingsImport,
+} from '../scripts/settings.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -282,6 +283,55 @@ function initOverlayLayout() {
   renderScale();
 }
 
+// ---- Back up and restore -------------------------------------------------------
+
+function showBackup(text, isError = false) {
+  const el = $('backupMessage');
+  el.textContent = text;
+  el.hidden = !text;
+  for (const c of ERROR_CLASSES) el.classList.toggle(c, isError);
+  for (const c of ['text-emerald-600', 'dark:text-emerald-400']) el.classList.toggle(c, !isError);
+}
+
+function initBackup() {
+  $('exportSettings').addEventListener('click', async () => {
+    const data = settingsExport(await getSettings(), chrome.runtime.getManifest().version);
+    const blob = new Blob([`${JSON.stringify(data, null, 2)}\n`], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const d = new Date();
+    const ymd = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+    const a = Object.assign(document.createElement('a'), { href: url, download: `scheduled-executor-settings-${ymd}.json` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showBackup(`Exported ${Object.keys(data.settings).length} settings.`);
+  });
+
+  const input = $('importSettings');
+  input.addEventListener('change', async () => {
+    const file = input.files[0];
+    input.value = ''; // so choosing the same file again still imports it
+    if (!file) return;
+    let result;
+    try {
+      result = settingsImport(JSON.parse(await file.text()));
+    } catch (e) {
+      showBackup(e instanceof SyntaxError ? 'This file isn\'t valid JSON.' : e.message, true);
+      return;
+    }
+    const n = Object.keys(result.settings).length;
+    if (!n) {
+      showBackup('No usable settings in this file, so nothing changed.', true);
+      return;
+    }
+    await save(result.settings);
+    const skipped = result.ignored.length
+      ? ` Skipped ${result.ignored.length} unknown or invalid: ${result.ignored.join(', ')}.` : '';
+    showBackup(`Imported ${n} setting${n === 1 ? '' : 's'} from ${file.name}.${skipped}`);
+  });
+}
+
 async function init() {
   $('version').textContent = `Version ${chrome.runtime.getManifest().version}`;
   await fillForm();
@@ -317,6 +367,7 @@ async function init() {
     box.addEventListener('change', () => save({ [box.dataset.setting]: box.checked }));
   }
   initOverlayLayout();
+  initBackup();
   for (const id of ['startTime', 'stopTime']) {
     $(id).addEventListener('change', () => {
       if (parseTime($(id).value) !== null) save({ [id]: $(id).value });

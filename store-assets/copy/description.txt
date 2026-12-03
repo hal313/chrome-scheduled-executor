@@ -1,0 +1,27 @@
+Run your own JavaScript in the pages you choose, every minute, only during the hours you choose. Keep a dashboard awake, refresh a feed, count unread messages, or nudge a page that goes idle, without leaving a script running all day.
+
+YOUR CODE, ON A SCHEDULE
+• Write the code once on the settings page. It runs in each matching tab like code typed into that page's DevTools console, with await available.
+• Whatever it returns shows as the last execution; if it throws, the error shows in red.
+• Set a start and stop time. Overnight windows work too, and equal times mean all day.
+
+ONLY IN THE TABS YOU PICK
+• A regular expression chooses the tabs, matched against each tab's address.
+• The settings page shows how many open tabs match as you type, and won't save a pattern that isn't valid.
+
+SEE WHAT'S HAPPENING
+• Matching tabs get a ⏱ in their title while the code is running.
+• A small badge in the corner shows whether it's executing, waiting for its window, or off, and the time and result of the last run.
+• From the badge: sleep for an hour or until the end of the day, run for an hour outside the window, or go back to the schedule.
+• Drag the badge anywhere, pin it open, resize it, and reorder or hide its buttons.
+
+YOUR SETTINGS, EVERYWHERE
+• Settings, including the code, sync through Chrome to every computer you're signed in to.
+• Export your settings to a file and import them again.
+• Light and dark themes that follow your system.
+
+ONE-TIME SETUP
+Chrome only lets an extension run code you type in after you turn on "Allow User Scripts" for it. The settings page shows a button that takes you there.
+
+PRIVATE BY DESIGN
+Scheduled Executor has no servers and makes no network requests of its own. Your code runs only in the tabs your pattern matches, and your settings travel only through your own Chrome sync.

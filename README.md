@@ -8,7 +8,9 @@ matches a pattern you choose, but only between a **start time** and **stop time*
 1. Clone this repo (or download it as a ZIP and unzip it).
 2. Open `chrome://extensions` in Chrome.
 3. Turn on **Developer mode** (top-right toggle).
-4. Click **Load unpacked** and select the repo folder (the one containing `manifest.json`).
+4. Click **Load unpacked** and select the `src` folder (the one containing `manifest.json`).
+   Before version 1.10, the extension was the repository's own folder. If you loaded that, remove the
+   extension and load `src` instead. The ID stays the same, so your settings are kept.
 5. On the extension's card click **Details** and turn on **Allow User Scripts**. Chrome requires this
    for any extension that runs code you type in rather than code it shipped with; until it's on, the
    settings page shows a banner with a button that takes you there.
@@ -30,6 +32,7 @@ valid (such as an invalid URL pattern) isn't saved, and the hint under it says w
 | Indicators        | Turn the tab-title ⏱ and the page overlay on or off (both on by default). See below. |
 | Overlay           | The overlay's icons (their order, and which show), its position and its size. See below. |
 | Code to execute   | The JavaScript run in each matching tab every minute. See below. Starts as the keydown snippet. |
+| Back up and restore | **Export settings** saves every setting, including the code, to a JSON file; **Import settings…** loads one. Importing replaces the settings in the file and keeps the rest; unknown or invalid ones are skipped and listed. The overlay's position and size, and a sleep or run in progress, aren't included. |
 
 Window rules:
 
@@ -153,7 +156,7 @@ const unread = document.querySelectorAll('.unread').length;
 return `${unread} unread`;
 ```
 
-Behind the scenes, `execute()` in `src/background.js` wraps the code and injects it with
+Behind the scenes, `execute()` in `src/scripts/background.js` wraps the code and injects it with
 `chrome.userScripts.execute()` into the page's main world. Pages' Content Security Policy doesn't block
 it, unlike `eval`, which Manifest V3 doesn't allow in extensions.
 
@@ -170,35 +173,131 @@ it, unlike `eval`, which Manifest V3 doesn't allow in extensions.
 ## Project layout
 
 ```
-manifest.json
-src/background.js   service worker: alarm + execute()
-src/schedule.js     pure time-window helpers (unit tested)
-src/match.js        URL-pattern matching (unit tested)
-src/indicator.js    tab-title prefix and corner badge injected into active tabs
-src/settings.js     defaults, overlay order and size helpers, chrome.storage helpers (unit tested)
-src/options.*       settings / status page (also the toolbar popup)
-styles/             Tailwind source for src/options.css
-test/               Node unit tests
-icons/
+.
+├── src/                  The extension itself: this folder is what Chrome loads and what gets zipped
+│   ├── manifest.json
+│   ├── images/           Icons
+│   ├── scripts/          ES modules
+│   │   ├── background.js     Service worker: the alarm and execute()
+│   │   ├── schedule.js       Pure time-window helpers (tested)
+│   │   ├── match.js          URL-pattern matching (tested)
+│   │   ├── indicator.js      Tab-title prefix and corner overlay injected into matching tabs
+│   │   └── settings.js       Defaults, overlay order and size helpers, export/import checks, storage helpers (tested)
+│   └── options/          The settings and status page (also the toolbar pop-up)
+│       ├── options.html
+│       ├── options.js
+│       ├── tailwind.css  Tailwind source for the options page
+│       └── options.css   Built from tailwind.css (committed, so src/ works without a build)
+├── ext/
+│   ├── package.json      Marks ext/scripts/ as CommonJS (the rest of the repo is ES modules)
+│   └── scripts/
+│       ├── package.js    Builds the store ZIP (no zip command needed)
+│       └── deploy.js     Uploads the ZIP to the Chrome Web Store
+├── test/                 Unit tests (Node's built-in test runner)
+├── store-assets/         The store listing
+│   ├── copy/             description.txt: the listing's description
+│   └── images/           Screenshots and promotional images
+├── package/              Built ZIPs (ignored by git)
+├── eslint.config.mjs     ESLint settings
+├── CLAUDE.md             Notes for Claude Code
+├── CHANGELOG.md
+├── README.md
+└── TODO.md
 ```
 
-## Tests
+## Development
+
+You need Node.js 20 or later.
 
 ```
+npm install
+```
+
+### Lint and test
+
+```
+npm run lint
 npm test
 ```
 
-Requires Node 18+. The tests need no dependencies.
+[ESLint](https://eslint.org/) checks `src/`, `ext/scripts/` and `test/` with the settings in `eslint.config.mjs`. The tests cover the time window, URL matching, the settings (overlay order and size, export and import), the package and deploy scripts, and checks on the extension as a whole: matching versions, and that every file the manifest, the modules and the options page refer to exists.
 
 ## Styling the settings page
 
 The settings page uses [Tailwind CSS](https://tailwindcss.com/) classes, styled to match the
 Google Calendar Enhancements options page. Chrome extensions can't load
-Tailwind from a CDN, so `src/options.css` is compiled from `styles/options.tailwind.css` and
+Tailwind from a CDN, so `src/options/options.css` is compiled from `src/options/tailwind.css` and
 committed, which keeps the extension loadable unpacked without a build step. After changing classes
-in `src/options.html` or `src/options.js`, or the components (switch, field) in `styles/options.tailwind.css`, rebuild it:
+in `src/options/options.html` or `src/options/options.js`, or the components (switch, field) in `src/options/tailwind.css`, rebuild it:
 
 ```
 npm install
 npm run build:css   # or: npm run watch:css while editing
 ```
+
+## Packaging
+
+```sh
+npm run package
+```
+
+This runs the linter, rebuilds the CSS and writes `package/scheduled-executor-<version>.zip`. To see what would go in it without writing anything, run `node ext/scripts/package.js --list`.
+
+The script writes the ZIP itself in plain Node, so it needs no `zip` command. The output is reproducible: the same source always gives a byte-for-byte identical ZIP.
+
+Before writing, it checks that:
+
+- the versions in `package.json` and `src/manifest.json` match, and are in a format Chrome accepts
+- every file the manifest refers to will be in the package
+
+The ZIP leaves out:
+
+- the manifest's `key`, because the Chrome Web Store rejects uploads that include one
+- the Tailwind source (`options/tailwind.css`)
+- hidden files such as `.DS_Store`
+
+## Deploying to the Chrome Web Store
+
+The extension isn't in the Chrome Web Store yet. The API can only update an existing item, so the very first version has to be uploaded in the Developer Dashboard; see [TODO.md](TODO.md). The listing's description is in `store-assets/copy/description.txt`, and its screenshots and promotional tile in `store-assets/images/`. The store will want a justification for the `userScripts` permission and `<all_urls>` access: the extension runs code you write, in pages you choose.
+
+`npm run deploy` packages the extension first (it runs `npm run package`, so the upload always matches the current source), then uploads the ZIP, using the [Chrome Web Store API (V2)](https://developer.chrome.com/docs/webstore/using-api).
+
+```sh
+npm run deploy                          # upload as a draft
+npm run deploy -- --publish             # upload, then submit for review (published once approved)
+npm run deploy -- --publish --staged    # submit for review, but publish it yourself once approved
+npm run deploy -- --dry-run             # package, and check the ZIP and settings without contacting the store
+```
+
+### One-time setup
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project (or use an existing one) and enable the **Chrome Web Store API**.
+2. Set up the **OAuth consent screen**, and add yourself as a test user.
+3. Create an **OAuth client ID** of type *Web application*, with `https://developers.google.com/oauthplayground` as an authorized redirect URI. Note the client ID and secret.
+4. Get a refresh token:
+   1. Open the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground).
+   2. In its settings (the gear icon), choose **Use your own OAuth credentials** and enter the client ID and secret.
+   3. Authorize the scope `https://www.googleapis.com/auth/chromewebstore`, signed in as the account that owns the extension.
+   4. Exchange the authorization code for tokens, and copy the refresh token.
+5. Find your **publisher ID** in the Chrome Web Store Developer Dashboard's account settings.
+6. Create a `.env` file at the top of the repo. Git ignores it; never commit it.
+
+   ```sh
+   CWS_CLIENT_ID=...
+   CWS_CLIENT_SECRET=...
+   CWS_REFRESH_TOKEN=...
+   CWS_PUBLISHER_ID=...
+   # Optional: by default the item ID is worked out from the manifest's "key"
+   # CWS_EXTENSION_ID=...
+   ```
+
+   Variables set in the environment take precedence over `.env`, so CI can use secrets instead.
+
+## Releasing
+
+The project uses gitflow: `main` holds released versions, `develop` holds ongoing work, and features go on `feature/*` branches. Tags are plain version numbers (`1.10.0`).
+
+1. Bump the version in `src/manifest.json`, `package.json` and `package-lock.json`. `npm test` checks they match.
+2. In `CHANGELOG.md`, turn `## [Unreleased]` into `## [X.Y.Z] - YYYY-MM-DD`.
+3. Commit, merge into `main`, and tag with `git tag -a X.Y.Z -m "Release X.Y.Z"`.
+4. Once the extension is in the store, run `npm run deploy -- --publish` (it packages first).

@@ -1,10 +1,15 @@
 # Changelog
 
-All notable changes to Scheduled Executor. Versions match `manifest.json`.
+All notable changes to Scheduled Executor. Versions match `src/manifest.json`.
 
 ## [Unreleased]
 
 ### Added
+- **Back up and restore** on the settings page: **Export settings** saves every setting, including the code, to a JSON file, and **Import settings…** loads one. Unknown or invalid settings in the file are skipped and listed.
+- `npm run package` builds a reproducible ZIP for the Chrome Web Store in `package/`, and `npm run deploy` uploads it (once the extension is in the store). Both scripts are shared with the other extensions.
+- `npm run lint`: ESLint for `src/`, `ext/scripts/` and `test/` (`eslint.config.mjs`).
+- Tests for export and import, the package and deploy scripts, and checks that the versions match and every file the manifest, modules and options page refer to exists.
+- `CLAUDE.md`, and the store listing's description and images in `store-assets/`.
 - The overlay can be arranged like the one in Google Calendar Enhancements:
   - **Move it**: drag the badge anywhere in the window. Each computer remembers its own spot, and every matching tab follows it.
   - **Pin it**: a new pin icon (just after the gear) keeps the overlay open where it is, with its icons showing without hovering. It can still be dragged; clicking the pin again lets it close.
@@ -13,6 +18,8 @@ All notable changes to Scheduled Executor. Versions match `manifest.json`.
 - Tests for the overlay order and size settings, and checks that the overlay, the settings and the settings page list the same icons and storage keys.
 
 ### Changed
+- **The extension now lives in the `src` folder**, laid out like Google Calendar Enhancements: `src/manifest.json`, `src/scripts/`, `src/options/` and `src/images/`, with the build scripts in `ext/scripts/`. If you load it unpacked, remove it from `chrome://extensions` and **Load unpacked** the `src` folder instead of the repository's. The extension ID doesn't change, so settings are kept.
+- Removed the old overlay screenshots from the top of the repository.
 - The state icon's tooltip says how to move and resize the badge. Near the top or left edge of the window, the buttons' tooltips open below or to the right so they stay visible.
 
 ## [1.8.0] - 2026-11-25

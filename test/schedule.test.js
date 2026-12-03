@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTime, isWithinWindow, nextMinuteBoundary, endOfDay } from '../src/schedule.js';
+import { parseTime, isWithinWindow, nextMinuteBoundary, endOfDay } from '../src/scripts/schedule.js';
 
 const at = (h, m) => new Date(2026, 0, 15, h, m, 30);
 
@@ -47,7 +47,7 @@ test('nextMinuteBoundary', () => {
   assert.equal(nextMinuteBoundary(d), new Date(2026, 0, 16, 0, 0, 0, 0).getTime());
 });
 
-import { activeOverride, effectiveState, OVERRIDE_MS } from '../src/schedule.js';
+import { activeOverride, effectiveState, OVERRIDE_MS } from '../src/scripts/schedule.js';
 
 const noon = new Date(2026, 0, 15, 12, 0, 0);
 const base = { enabled: true, startTime: '09:00', stopTime: '17:00' };

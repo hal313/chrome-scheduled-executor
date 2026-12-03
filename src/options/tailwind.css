@@ -1,10 +1,10 @@
-/* Tailwind source for the settings page, styled to match Google Calendar Enhancements.
-   Build src/options.css with `npm run build:css` (or `npm run watch:css` while editing).
+/* Tailwind source for the options page, styled to match Google Calendar Enhancements.
+   Build options.css with `npm run build:css` (or `npm run watch:css` while editing).
    Only options.html and options.js are scanned for class names. Edit this file and those
-   two, not src/options.css. */
+   two, not options.css. */
 @import "tailwindcss" source(none);
-@source "../src/options.html";
-@source "../src/options.js";
+@source "./options.html";
+@source "./options.js";
 
 /* On/off switch: a checkbox drawn as a sliding toggle. */
 @layer components {

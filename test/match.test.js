@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compilePattern, urlMatches } from '../src/match.js';
+import { compilePattern, urlMatches } from '../src/scripts/match.js';
 
 test('compilePattern rejects empty and invalid patterns', () => {
   assert.equal(compilePattern(''), null);

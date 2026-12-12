@@ -22,3 +22,6 @@
 - A GitHub Actions workflow that runs `npm run lint` and `npm test` on every push.
 - Rename the repo folder from `chrome-scheduled-poller` to match the extension's name (Scheduled Executor).
 - A release script that bumps the version, updates the changelog and packages the extension in one step.
+
+
+SCE: overlay off option on top of options stack

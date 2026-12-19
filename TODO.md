@@ -25,3 +25,4 @@
 
 
 SCE: overlay off option on top of options stack
+anchor overflow to html element (for resize, zoom)

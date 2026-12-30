@@ -50,7 +50,7 @@ test('nextMinuteBoundary', () => {
 import { activeOverride, effectiveState, OVERRIDE_MS } from '../src/scripts/schedule.js';
 
 const noon = new Date(2026, 0, 15, 12, 0, 0);
-const base = { enabled: true, startTime: '09:00', stopTime: '17:00' };
+const base = { enabled: true, blocks: [{ days: [0, 1, 2, 3, 4, 5, 6], start: '09:00', stop: '17:00' }] };
 
 test('activeOverride ignores missing, malformed and expired overrides', () => {
   assert.equal(activeOverride(undefined, noon.getTime()), null);
@@ -61,14 +61,14 @@ test('activeOverride ignores missing, malformed and expired overrides', () => {
 
 test('effectiveState without override follows the schedule', () => {
   assert.equal(effectiveState(base, noon).mode, 'executing');
-  assert.equal(effectiveState({ ...base, startTime: '13:00' }, noon).mode, 'waiting');
+  assert.equal(effectiveState({ ...base, blocks: [{ ...base.blocks[0], start: '13:00' }] }, noon).mode, 'waiting');
   assert.equal(effectiveState({ ...base, enabled: false }, noon).mode, 'disabled');
 });
 
 test('"on" override executes even when disabled or outside the window', () => {
   const override = { mode: 'on', until: noon.getTime() + OVERRIDE_MS };
   assert.equal(effectiveState({ ...base, enabled: false, override }, noon).executing, true);
-  assert.equal(effectiveState({ ...base, startTime: '13:00', override }, noon).executing, true);
+  assert.equal(effectiveState({ ...base, blocks: [], override }, noon).executing, true);
 });
 
 test('"off" override stops execution inside the window', () => {
@@ -90,4 +90,74 @@ test('endOfDay is the next local midnight', () => {
   assert.equal(endOfDay(at(14, 5)), new Date(2026, 0, 16, 0, 0, 0).getTime());
   assert.equal(endOfDay(new Date(2026, 0, 15, 0, 0, 0)), new Date(2026, 0, 16).getTime());
   assert.equal(endOfDay(new Date(2026, 11, 31, 23, 59)), new Date(2027, 0, 1).getTime());
+});
+
+// ---- Day/time blocks ----
+
+import { isWithinBlock, isScheduled, nextChange, validBlock, describeDays, describeBlock, describeBlocks } from '../src/scripts/schedule.js';
+
+// 2026-01-12 is a Monday.
+const day = (date, h, m = 0) => new Date(2026, 0, date, h, m, 30);
+const MON = 12, FRI = 16, SAT = 17, SUN = 18;
+const weekdays = { days: [1, 2, 3, 4, 5], start: '08:00', stop: '17:00' };
+
+test('a block runs on its days only', () => {
+  assert.equal(isWithinBlock(day(MON, 8), weekdays), true);
+  assert.equal(isWithinBlock(day(FRI, 16, 59), weekdays), true);
+  assert.equal(isWithinBlock(day(FRI, 17), weekdays), false);
+  assert.equal(isWithinBlock(day(SAT, 12), weekdays), false);
+  assert.equal(isWithinBlock(day(MON, 7, 59), weekdays), false);
+});
+
+test('a block crossing midnight runs into the morning after its day', () => {
+  const friNight = { days: [5], start: '22:00', stop: '06:00' };
+  assert.equal(isWithinBlock(day(FRI, 23), friNight), true);
+  assert.equal(isWithinBlock(day(SAT, 5, 59), friNight), true);
+  assert.equal(isWithinBlock(day(SAT, 6), friNight), false);
+  assert.equal(isWithinBlock(day(SAT, 23), friNight), false);
+  // Friday morning belongs to Thursday's night, which isn't set.
+  assert.equal(isWithinBlock(day(FRI, 3), friNight), false);
+});
+
+test('start equal to stop is all day on its days', () => {
+  const sunday = { days: [0], start: '00:00', stop: '00:00' };
+  assert.equal(isWithinBlock(day(SUN, 0), sunday), true);
+  assert.equal(isWithinBlock(day(SUN, 23, 59), sunday), true);
+  assert.equal(isWithinBlock(day(MON, 0), sunday), false);
+});
+
+test('a schedule is any of its blocks; none means never', () => {
+  const blocks = [weekdays, { days: [6], start: '10:00', stop: '12:00' }];
+  assert.equal(isScheduled(day(SAT, 11), blocks), true);
+  assert.equal(isScheduled(day(SAT, 13), blocks), false);
+  assert.equal(isScheduled(day(MON, 9), []), false);
+  assert.equal(isScheduled(day(MON, 9), undefined), false);
+});
+
+test('malformed blocks never run', () => {
+  for (const b of [null, {}, { days: [], start: '08:00', stop: '09:00' }, { days: [7], start: '08:00', stop: '09:00' },
+    { days: [1, 1], start: '08:00', stop: '09:00' }, { days: [1], start: '8am', stop: '09:00' }]) {
+    assert.equal(validBlock(b), false);
+    assert.equal(isWithinBlock(day(MON, 8, 30), b), false);
+  }
+  assert.equal(validBlock(weekdays), true);
+});
+
+test('nextChange: when the job stops, or next starts', () => {
+  assert.equal(nextChange(day(MON, 9), [weekdays]), new Date(2026, 0, MON, 17, 0).getTime());
+  assert.equal(nextChange(day(FRI, 18), [weekdays]), new Date(2026, 0, MON + 7, 8, 0).getTime());
+  assert.equal(nextChange(day(MON, 9), []), null);
+  assert.equal(nextChange(day(MON, 9), [{ days: [0, 1, 2, 3, 4, 5, 6], start: '00:00', stop: '00:00' }]), null);
+});
+
+test('describing days and blocks', () => {
+  assert.equal(describeDays([1, 2, 3, 4, 5]), 'Mon–Fri');
+  assert.equal(describeDays([0, 6]), 'Sat, Sun');
+  assert.equal(describeDays([1, 2, 4]), 'Mon, Tue, Thu');
+  assert.equal(describeDays([0, 1, 2, 3, 4, 5, 6]), 'every day');
+  assert.equal(describeBlock(weekdays), 'Mon–Fri 08:00–17:00');
+  assert.equal(describeBlock({ days: [5], start: '22:00', stop: '06:00' }), 'Fri 22:00–06:00 (next day)');
+  assert.equal(describeBlock({ days: [0], start: '09:00', stop: '09:00' }), 'Sun, all day');
+  assert.equal(describeBlocks([]), 'no times set');
+  assert.equal(describeBlocks([weekdays, { days: [6], start: '10:00', stop: '12:00' }]), 'Mon–Fri 08:00–17:00; Sat 10:00–12:00');
 });

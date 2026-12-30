@@ -1,4 +1,4 @@
-// Pure time-window helpers. No chrome.* APIs here, so they can be unit tested in Node.
+// Pure schedule helpers. No chrome.* APIs here, so they can be unit tested in Node.
 
 /**
  * Parse "HH:MM" (24h) into minutes since midnight. Returns null if invalid.
@@ -16,7 +16,7 @@ export function parseTime(hhmm) {
 }
 
 /**
- * Is `date` (local time) inside the [start, stop) window?
+ * Is `date` (local time) inside the [start, stop) window, on any day?
  *
  * - start < stop: a normal same-day window, e.g. 09:00-17:00.
  * - start > stop: the window crosses midnight, e.g. 22:00-06:00.
@@ -31,16 +31,102 @@ export function parseTime(hhmm) {
  * @returns {boolean}
  */
 export function isWithinWindow(date, startHHMM, stopHHMM) {
-  const start = parseTime(startHHMM);
-  const stop = parseTime(stopHHMM);
-  if (start === null || stop === null) return false;
-
-  const now = date.getHours() * 60 + date.getMinutes();
-
-  if (start === stop) return true;
-  if (start < stop) return now >= start && now < stop;
-  return now >= start || now < stop; // crosses midnight
+  return isWithinBlock(date, { days: ALL_DAYS, start: startHHMM, stop: stopHHMM });
 }
+
+// ---- Day/time blocks -------------------------------------------------------------
+// A job's schedule is a list of blocks: { days: [0-6], start: 'HH:MM', stop: 'HH:MM' },
+// with days as Date.getDay() numbers (0 = Sunday). `days` are the days a block
+// starts on: a block that crosses midnight (22:00-06:00 on Friday) runs into the
+// next morning (Saturday until 06:00). Start equal to stop means all day.
+
+export const ALL_DAYS = Object.freeze([0, 1, 2, 3, 4, 5, 6]);
+export const WEEKDAYS = Object.freeze([1, 2, 3, 4, 5]);
+// Shown Monday first.
+export const DAY_ORDER = Object.freeze([1, 2, 3, 4, 5, 6, 0]);
+export const DAY_NAMES = Object.freeze(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
+
+/** True when `block` is a well-formed day/time block. */
+export function validBlock(block) {
+  return Boolean(block) && typeof block === 'object' && !Array.isArray(block)
+    && Array.isArray(block.days) && block.days.length > 0
+    && block.days.every((d, i) => Number.isInteger(d) && d >= 0 && d <= 6 && block.days.indexOf(d) === i)
+    && parseTime(block.start) !== null && parseTime(block.stop) !== null;
+}
+
+/**
+ * Is `date` (local time) inside `block`?
+ * @param {Date} date
+ * @param {{ days: number[], start: string, stop: string }} block
+ */
+export function isWithinBlock(date, block) {
+  if (!validBlock(block)) return false;
+  const start = parseTime(block.start);
+  const stop = parseTime(block.stop);
+  const now = date.getHours() * 60 + date.getMinutes();
+  const today = date.getDay();
+  const yesterday = (today + 6) % 7;
+  const on = (d) => block.days.includes(d);
+  if (start === stop) return on(today);
+  if (start < stop) return on(today) && now >= start && now < stop;
+  // Crosses midnight: the evening part today, or the morning part of one that started yesterday.
+  return (on(today) && now >= start) || (on(yesterday) && now < stop);
+}
+
+/** Is `date` inside any of `blocks`? */
+export function isScheduled(date, blocks) {
+  return Array.isArray(blocks) && blocks.some((b) => isWithinBlock(date, b));
+}
+
+/**
+ * When the schedule next changes after `date`: the time (ms, at a whole minute)
+ * the job stops if it's scheduled now, or starts if not. Null if it never
+ * changes in the coming week (always on, or never on).
+ */
+export function nextChange(date, blocks) {
+  const d = new Date(date.getTime());
+  d.setSeconds(0, 0);
+  const now = isScheduled(d, blocks);
+  for (let i = 0; i < 7 * 24 * 60; i++) {
+    d.setMinutes(d.getMinutes() + 1);
+    if (isScheduled(d, blocks) !== now) return d.getTime();
+  }
+  return null;
+}
+
+/** Days as text, Monday first: "Mon–Fri", "Sat, Sun", "every day". */
+export function describeDays(days) {
+  const set = new Set(days);
+  if (set.size === 7) return 'every day';
+  const list = DAY_ORDER.filter((d) => set.has(d));
+  // Runs of three or more days in a row (Monday first) become ranges.
+  const parts = [];
+  for (let i = 0; i < list.length;) {
+    let j = i;
+    while (j + 1 < list.length && DAY_ORDER.indexOf(list[j + 1]) === DAY_ORDER.indexOf(list[j]) + 1) j++;
+    if (j - i >= 2) parts.push(`${DAY_NAMES[list[i]]}–${DAY_NAMES[list[j]]}`);
+    else for (let k = i; k <= j; k++) parts.push(DAY_NAMES[list[k]]);
+    i = j + 1;
+  }
+  return parts.join(', ');
+}
+
+/** One block as text: "Mon–Fri 08:00–17:00", "every day, all day". */
+export function describeBlock(block) {
+  if (!validBlock(block)) return '';
+  const days = describeDays(block.days);
+  if (parseTime(block.start) === parseTime(block.stop)) return `${days}, all day`;
+  const crosses = parseTime(block.start) > parseTime(block.stop) ? ' (next day)' : '';
+  return `${days} ${block.start}–${block.stop}${crosses}`;
+}
+
+/** A schedule as text, one block after another. */
+export function describeBlocks(blocks) {
+  const parts = (blocks || []).filter(validBlock).map(describeBlock);
+  return parts.length ? parts.join('; ') : 'no times set';
+}
+
+// ---------------------------------------------------------------------------------
 
 /**
  * Timestamp (ms) of the start of the next whole minute after `date`.
@@ -81,21 +167,23 @@ export function activeOverride(override, nowMs) {
 }
 
 /**
- * What the executor should be doing right now, taking an override into account.
+ * What a job should be doing right now, taking an override into account.
  *
- * - override "on": executing, even if disabled or outside the window.
- * - override "off": not executing (shown as disabled), even inside the window.
- * - otherwise: disabled if turned off, executing inside the window, waiting outside it.
+ * - override "on": executing, even if disabled or outside its schedule.
+ * - override "off": not executing (shown as disabled), even inside its schedule.
+ * - otherwise: disabled if turned off, executing inside its schedule, waiting outside it.
  *
- * @param {{ enabled: boolean, startTime: string, stopTime: string, override?: object }} settings
+ * `enabled` is the job's switch and the settings page's master switch together.
+ *
+ * @param {{ enabled: boolean, blocks: object[], override?: object }} job
  * @param {Date} now
  * @returns {{ mode: 'executing'|'waiting'|'disabled', executing: boolean, override: object|null }}
  */
-export function effectiveState(settings, now) {
-  const override = activeOverride(settings.override, now.getTime());
+export function effectiveState(job, now) {
+  const override = activeOverride(job.override, now.getTime());
   let mode;
   if (override) mode = override.mode === 'on' ? 'executing' : 'disabled';
-  else if (!settings.enabled) mode = 'disabled';
-  else mode = isWithinWindow(now, settings.startTime, settings.stopTime) ? 'executing' : 'waiting';
+  else if (!job.enabled) mode = 'disabled';
+  else mode = isScheduled(now, job.blocks) ? 'executing' : 'waiting';
   return { mode, executing: mode === 'executing', override };
 }

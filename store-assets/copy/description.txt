@@ -1,18 +1,20 @@
-Run your own JavaScript in the pages you choose, every minute, only during the hours you choose. Keep a dashboard awake, refresh a feed, count unread messages, or nudge a page that goes idle, without leaving a script running all day.
+Run your own JavaScript in the pages you choose, every minute, only on the days and hours you choose. Keep a dashboard awake, refresh a feed, count unread messages, or nudge a page that goes idle, without leaving a script running all day.
 
 YOUR CODE, ON A SCHEDULE
-• Write the code once on the settings page. It runs in each matching tab like code typed into that page's DevTools console, with await available.
-• Whatever it returns shows as the last execution; if it throws, the error shows in red.
-• Set a start and stop time. Overnight windows work too, and equal times mean all day.
+• Set up several jobs, each with a name, the pages it runs in, its code and its own on/off switch.
+• Each job's code runs in its tabs like code typed into that page's DevTools console, with await available.
+• Whatever it returns shows as the job's last execution; if it throws, the error shows in red.
+• Give each job any number of times: the days of the week, and a start and stop time. Overnight times work too, and equal times mean all day.
 
 ONLY IN THE TABS YOU PICK
-• A regular expression chooses the tabs, matched against each tab's address.
+• A regular expression chooses each job's tabs, matched against each tab's address.
 • The settings page shows how many open tabs match as you type, and won't save a pattern that isn't valid.
+• If several jobs match the same tab, the first one is used, and both the badge and the settings page point it out.
 
 SEE WHAT'S HAPPENING
 • Matching tabs get a ⏱ in their title while the code is running.
-• A small badge in the corner shows whether it's executing, waiting for its window, or off, and the time and result of the last run.
-• From the badge: sleep for an hour or until the end of the day, run for an hour outside the window, or go back to the schedule.
+• A small badge in the corner shows whether the tab's job is executing, waiting for its times, or off, and the time and result of the last run.
+• From the badge: sleep the job for an hour or until the end of the day, run it for an hour outside its times, go back to its schedule, or turn it on or off.
 • Drag the badge anywhere, pin it open, resize it, and reorder or hide its buttons.
 
 YOUR SETTINGS, EVERYWHERE
@@ -24,4 +26,4 @@ ONE-TIME SETUP
 Chrome only lets an extension run code you type in after you turn on "Allow User Scripts" for it. The settings page shows a button that takes you there.
 
 PRIVATE BY DESIGN
-Scheduled Executor has no servers and makes no network requests of its own. Your code runs only in the tabs your pattern matches, and your settings travel only through your own Chrome sync.
+Scheduled Executor has no servers and makes no network requests of its own. Your code runs only in the tabs your patterns match, and your settings travel only through your own Chrome sync.

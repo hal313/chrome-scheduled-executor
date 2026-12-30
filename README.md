@@ -1,6 +1,6 @@
 # Scheduled Executor (Chrome extension)
 
-A Manifest V3 Chrome extension that runs JavaScript you enter **every minute** inside open tabs whose URL
+A Manifest V3 Chrome extension that runs JavaScript you enter **every minute** (or every few minutes) inside open tabs whose URL
 matches a pattern you choose, but only on the **days and times** you choose. You can set up several
 **jobs**, each with its own pattern, code, times and on/off switch.
 
@@ -43,11 +43,20 @@ waiting or off) and when it runs.
 |-------------------|--------------------------------------------------------------------------|
 | Name              | Shown on the settings page and in the overlay. Empty means "Job 1", "Job 2" and so on, by its place in the list. |
 | URL pattern       | Required. A regular expression tested (case-insensitive) against each open tab's full URL. The job only runs in tabs that match. |
-| When to execute   | Any number of day/time blocks: the days of the week (Mo–Su), and a start and stop time in local time (24h). The job executes every minute inside any of them. With none, it only runs while **Run for 1 hour** is on. |
-| Code to execute   | The JavaScript run in each of the job's tabs every minute. See below. The first job starts with the keydown snippet. |
+| When to execute   | **Every _n_ minutes**: how often the job runs, in whole minutes from 1 (every minute, the default) to 1440 (once a day). Then any number of day/time blocks: the days of the week (Mo–Su), and a start and stop time in local time (24h). The job executes inside any of them. With none, it only runs while **Run for 1 hour** is on. **Run continuously** ignores the times (they're greyed out and kept for later) and runs the job all day, every day, still at its interval and only while it's on. |
+| Code to execute   | The JavaScript run in each of the job's tabs each time the job runs. See below. The first job starts with the keydown snippet. |
 | On/off switch     | Turns this job's schedule on or off. The overlay's **Turn this job on/off** buttons use the same switch. |
 
-Below the code, the card shows the job's state and the result of its last execution. **Duplicate job**
+Below the code, the card shows the job's state and the result of its last execution, with:
+
+- **Run now**: runs the job in its tabs straight away, whatever its times, switches and interval, so a
+  change can be tried without waiting. (The overlay has a **Run now** button too.)
+- **History**: the job's last 10 executions, newest first, each with every tab's result (✓ or ✗, the
+  tab's title and what the code returned or threw). Runs started with **Run now** are marked. Skipped
+  minutes (no matching tab, no code) aren't listed. **Clear history** empties it. The history is kept
+  per browser and isn't synced or exported.
+
+ **Duplicate job**
 adds a copy just below it, named "… (copy)", with the same pattern, times, code and switch; since the
 copy comes second, it won't run in the same tabs until you change its pattern or move it up.
 **Delete job** removes a job (after asking).
@@ -118,7 +127,8 @@ job; left to right by default:
 | 📌 Pin                  | Pins the overlay open where it is, with its icons always showing. Click it again to let it close. |
 | ⤓ Sleep until the end of the day | Stops the job until midnight (local time), even inside its times. |
 | ☾ Sleep for 1 hour      | Stops the job for the next hour, even inside its times.                      |
-| ▷ Run for 1 hour        | Executes the job every minute for the next hour, even outside its times or while it (or "Executing enabled") is off. Runs once immediately. |
+| ▷ Run for 1 hour        | Executes the job for the next hour, as often as it's set to, even outside its times or while it (or "Executing enabled") is off. Runs once immediately. |
+| ⚡ Run now              | Runs the job once, right away, whatever its times, switches and interval. |
 | ↺ Back to schedule      | Cancels a running 1-hour override early. Dimmed when no override is running. |
 | 🕒 Turn this job on     | Turns the job's switch on and cancels its override.                          |
 | ⊘ Turn this job off     | Turns the job's switch off and cancels its override.                         |
@@ -203,8 +213,13 @@ it, unlike `eval`, which Manifest V3 doesn't allow in extensions.
 - `chrome.alarms` fires once a minute (aligned to the top of the minute). This is the minimum period
   Chrome allows and it survives the service worker being suspended.
 - On each tick the service worker loads the settings and, for each job that `jobState()` says is
-  executing now (its switch, its day/time blocks and any override), runs its code with `execute()` in
-  every open tab whose first match in `matchingJobs()` is that job.
+  executing now (its switch, its day/time blocks and any override) and that `isDue()` says is due by its
+  interval, runs its code with `execute()` in every open tab whose first match in `matchingJobs()` is
+  that job.
+- **Intervals** count from the job's last run in this browser (kept in `chrome.storage.local`). A job
+  every 15 minutes runs as soon as its time starts, then 15 minutes after each run. A minute skipped
+  because no tab matches doesn't count, so the job runs as soon as a matching tab is open. Each Chrome
+  keeps its own count, so two computers running the same job don't take turns.
 - Each job is its own `chrome.storage.sync` item (`job:<id>`), with `jobOrder` listing them in order
   and `overrides` holding each job's 1-hour or end-of-day override.
 - The extension asks for access to all sites (`<all_urls>`) because the pattern is a regex and can

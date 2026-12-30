@@ -1,6 +1,6 @@
 // Shared settings defaults and storage helpers (used by the service worker and the options page).
 import { compilePattern } from './match.js';
-import { ALL_DAYS, WEEKDAYS, activeOverride, effectiveState, parseTime, validBlock } from './schedule.js';
+import { ALL_DAYS, WEEKDAYS, activeOverride, effectiveState, parseTime, scheduleBlocks, validBlock, validInterval } from './schedule.js';
 
 // Starting code for new installs (the keydown code from v1.1).
 export const DEFAULT_CODE = `var keyboardEvent = document.createEvent('KeyboardEvent');
@@ -29,12 +29,13 @@ export const DEFAULT_SETTINGS = Object.freeze({
 
   // The overlay's icons, left to right (the state icon always stays at the
   // right-hand end). Names are the buttons' data-action values in indicator.js.
-  overlayOrder: ['options', 'pin', 'sleep-day', 'off', 'on', 'resume', 'enable', 'disable'],
+  overlayOrder: ['options', 'pin', 'sleep-day', 'off', 'on', 'run-now', 'resume', 'enable', 'disable'],
   // Which icons the overlay shows (the gear always shows).
   featurePin: true, // the pin (off also unpins the overlay)
   featureSleepDay: true, // Sleep until the end of the day
   featureSleepHour: true, // Sleep for 1 hour
   featureRunHour: true, // Run for 1 hour
+  featureRunNow: true, // Run now
   featureResume: true, // Back to schedule
   featureEnable: true, // Enable the job
   featureDisable: true, // Disable the job
@@ -46,6 +47,7 @@ export const OVERLAY_FEATURES = Object.freeze({
   'sleep-day': 'featureSleepDay',
   off: 'featureSleepHour',
   on: 'featureRunHour',
+  'run-now': 'featureRunNow',
   resume: 'featureResume',
   enable: 'featureEnable',
   disable: 'featureDisable',
@@ -94,9 +96,12 @@ export function hiddenOverlayIcons(settings) {
 }
 
 // ---- Jobs ------------------------------------------------------------------------
-// A job is { id, name, url, code, enabled, blocks }: a name, a URL pattern, the
-// code to run in matching tabs, its own on/off switch, and any number of
-// day/time blocks (see schedule.js). Each job is its own sync item under
+// A job is { id, name, url, code, enabled, blocks, interval, continuous }: a
+// name, a URL pattern, the code to run in matching tabs, its own on/off switch,
+// any number of day/time blocks (see schedule.js), how many whole minutes to
+// wait between runs (1 = every minute), and whether it runs continuously,
+// ignoring its blocks. Jobs saved before the last two existed have neither:
+// every minute, following their blocks. Each job is its own sync item under
 // `job:<id>`, because chrome.storage.sync allows at most 8 KB per item and the
 // code alone can be nearly that; `jobOrder` lists the ids in order. A tab
 // belongs to the first job, in that order, whose pattern matches it.
@@ -134,6 +139,8 @@ export function newJob(fields = {}) {
     code: '',
     enabled: true,
     blocks: [{ days: [...WEEKDAYS], start: '08:00', stop: '17:00' }],
+    interval: 1,
+    continuous: false,
     ...fields,
   };
 }
@@ -158,6 +165,8 @@ export function legacyJob(legacy = {}) {
       start: parseTime(legacy.startTime) !== null ? legacy.startTime : '08:00',
       stop: parseTime(legacy.stopTime) !== null ? legacy.stopTime : '17:00',
     }],
+    interval: 1,
+    continuous: false,
   };
 }
 
@@ -170,14 +179,24 @@ export function jobProblem(job) {
   if (typeof job.code !== 'string') return 'bad code';
   if (typeof job.enabled !== 'boolean') return 'bad on/off switch';
   if (!Array.isArray(job.blocks) || job.blocks.length > MAX_BLOCKS || !job.blocks.every(validBlock)) return 'bad times';
+  if (!validInterval(job.interval)) return 'bad interval';
+  if (typeof job.continuous !== 'boolean') return 'bad continuous switch';
   if (jobBytes(job) > MAX_JOB_BYTES) return 'too long';
   return '';
 }
 
 /** Just a job's own fields, so nothing else gets stored with it. */
 function cleanJob(job) {
-  const { id, name, url, code, enabled, blocks } = job;
-  return { id, name, url, code, enabled, blocks: blocks.map(({ days, start, stop }) => ({ days, start, stop })) };
+  const { id, name, url, code, enabled, blocks, interval, continuous } = job;
+  return {
+    id, name, url, code, enabled, blocks: blocks.map(({ days, start, stop }) => ({ days, start, stop })), interval, continuous,
+  };
+}
+
+/** A job saved or exported before intervals and running continuously: every minute, following its blocks. */
+function withDefaults(job) {
+  if (!job || typeof job !== 'object' || Array.isArray(job)) return job;
+  return { interval: 1, continuous: false, ...job };
 }
 
 /** A job's name for showing: its own, or "Job n" by its place in the list. */
@@ -192,7 +211,7 @@ export function jobLabel(job, index) {
 export function jobState(job, settings, now = new Date()) {
   return effectiveState({
     enabled: Boolean(settings.enabled && job.enabled),
-    blocks: job.blocks,
+    blocks: scheduleBlocks(job),
     override: (settings.overrides || {})[job.id],
   }, now);
 }
@@ -211,7 +230,7 @@ function storedJobs(stored) {
     const id = key.slice(JOB_PREFIX.length);
     if (key.startsWith(JOB_PREFIX) && !ids.includes(id)) ids.push(id);
   }
-  return ids.map((id) => stored[jobKey(id)]).filter((job) => jobProblem(job) === '' || jobProblem(job) === 'too long');
+  return ids.map((id) => withDefaults(stored[jobKey(id)])).filter((job) => jobProblem(job) === '' || jobProblem(job) === 'too long');
 }
 
 /**
@@ -367,7 +386,8 @@ export function settingsImport(data) {
   if ('jobs' in given) {
     if (Array.isArray(given.jobs)) {
       const jobs = [];
-      given.jobs.forEach((job, i) => {
+      given.jobs.forEach((given, i) => {
+        const job = withDefaults(given);
         if (jobProblem(job) === '' && !jobs.some((j) => j.id === job.id)) jobs.push(cleanJob(job));
         else ignored.push(`jobs[${i}]`);
       });

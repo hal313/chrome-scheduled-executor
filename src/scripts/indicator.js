@@ -1,5 +1,6 @@
 // Page indicators: a prefix on the tab title and a small badge in the page's
-// bottom-right corner, shown on matching tabs while the executor is active.
+// bottom-right corner, shown on tabs that belong to a job (the first job whose
+// URL pattern matches the tab). The badge's buttons act on that job.
 // The badge slides open on hover into a row of icon buttons: extension options
 // on the left, then sleep until the end of the day, sleep for 1 hour, run for
 // 1 hour, back to schedule, and enable /
@@ -24,21 +25,25 @@ export const TITLE_PREFIX = '⏱ '; // "⏱ "
  *   prefix: string,
  *   title: boolean,                                   // show the title prefix
  *   overlay: null | 'executing' | 'waiting' | 'disabled',  // overlay look, or null for none
+ *   jobId: string | null,                             // the job the tab belongs to
  *   overridden: boolean,                              // a 1-hour override is running
  *   overrideMode: null | 'on' | 'off',                // which override is running
  *   overrideAction: null | 'on' | 'off' | 'sleep-day', // the overlay button that started it
- *   enabled: boolean,                                 // the normal schedule's on/off switch
+ *   enabled: boolean,                                 // the job's on/off switch
  *   label: string,                                    // state icon tooltip
  *   lastRun?: { ok: boolean, summary: string, at: number },
  *   order: string[],                                  // the icons' data-action names, left to right
  *   hiddenIcons: string[],                            // icons switched off on the options page
  *   needsUserScripts?: boolean,                       // "Allow User Scripts" is off
+ *   alsoMatching?: string[],                          // later jobs that match the tab too (not used here)
  * }} state
  */
 export function setIndicator(state) {
   const HOST_ID = 'scheduled-executor-indicator';
   const prefix = state.prefix;
   const ctx = (globalThis.__scheduledExecutor ??= { observer: null, host: null, ui: null });
+  // The buttons act on the job the tab belongs to now.
+  ctx.jobId = state.jobId;
 
   // ---- Tab title -----------------------------------------------------------
   if (ctx.observer) {
@@ -170,6 +175,12 @@ export function setIndicator(state) {
           content: ''; position: absolute; top: -2px; left: -2px; width: 7px; height: 7px;
           border-radius: 50%; background: #cf222e; border: 1px solid #fff;
         }
+        /* Several jobs match the page, and only the first is used: yellow dot. */
+        .multi-dot {
+          display: none; position: absolute; bottom: -2px; left: -2px; width: 7px; height: 7px;
+          border-radius: 50%; background: #eac54f; border: 1px solid #fff; pointer-events: none;
+        }
+        .multi .multi-dot { display: block; }
       </style>
       <div class="wrap">
         <div class="badge" role="status">
@@ -192,14 +203,15 @@ export function setIndicator(state) {
             <button type="button" class="op" data-action="resume" data-tip="Back to schedule" aria-label="Back to schedule" aria-disabled="true">
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.75 8A5.25 5.25 0 1 0 4.3 4.3M2.25 1.75v3.5h3.5"/></svg>
             </button>
-            <button type="button" class="op" data-action="enable" data-tip="Enable the normal schedule" aria-label="Enable the normal schedule" aria-pressed="false">
+            <button type="button" class="op" data-action="enable" data-tip="Turn this job on" aria-label="Turn this job on" aria-pressed="false">
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.5V8l2.5 1.5"/></svg>
             </button>
-            <button type="button" class="op" data-action="disable" data-tip="Disable the normal schedule" aria-label="Disable the normal schedule" aria-pressed="false">
+            <button type="button" class="op" data-action="disable" data-tip="Turn this job off" aria-label="Turn this job off" aria-pressed="false">
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M3.6 3.6l8.8 8.8"/></svg>
             </button>
           </span>
           <span class="clip"><span class="icon"></span></span>
+          <span class="multi-dot"></span>
         </div>
         <div class="note" role="status"></div>
       </div>`;
@@ -208,12 +220,13 @@ export function setIndicator(state) {
       const button = e.target.closest('button');
       const action = button?.dataset.action;
       if (!action || button.getAttribute('aria-disabled') === 'true') return;
+      const jobId = ctx.jobId;
       if (action === 'pin') ctx.ui?.togglePin();
-      else if (action === 'resume') chrome.runtime.sendMessage({ type: 'setOverride', mode: null });
+      else if (action === 'resume') chrome.runtime.sendMessage({ type: 'setOverride', jobId, mode: null });
       else if (action === 'options') chrome.runtime.sendMessage({ type: 'openOptions' });
-      else if (action === 'on' || action === 'off') chrome.runtime.sendMessage({ type: 'setOverride', mode: action });
-      else if (action === 'sleep-day') chrome.runtime.sendMessage({ type: 'setOverride', mode: 'off', span: 'day' });
-      else chrome.runtime.sendMessage({ type: 'setSchedule', enabled: action === 'enable' });
+      else if (action === 'on' || action === 'off') chrome.runtime.sendMessage({ type: 'setOverride', jobId, mode: action });
+      else if (action === 'sleep-day') chrome.runtime.sendMessage({ type: 'setOverride', jobId, mode: 'off', span: 'day' });
+      else chrome.runtime.sendMessage({ type: 'setSchedule', jobId, enabled: action === 'enable' });
     });
     (document.body || document.documentElement).appendChild(host);
     ctx.ui?.destroy();
@@ -237,6 +250,8 @@ export function setIndicator(state) {
   badge.classList.toggle('err', failed);
   badge.classList.toggle('overridden', Boolean(state.overridden));
   badge.classList.toggle('needs-scripts', Boolean(state.needsUserScripts));
+  const also = state.alsoMatching || [];
+  badge.classList.toggle('multi', also.length > 0);
   badge.dataset.state = state.overlay;
   root.querySelector('.icon').textContent = ICONS[state.overlay];
 
@@ -247,9 +262,12 @@ export function setIndicator(state) {
   const scripts = state.needsUserScripts
     ? 'Can\'t run: turn on "Allow User Scripts" for Scheduled Executor in chrome://extensions (Details).'
     : '';
-  root.querySelector('.clip').title = [scripts, state.label, lastText, help].filter(Boolean).join('\n');
+  const multi = also.length
+    ? `Several jobs match this page; only the first is used here. Also matching: ${also.map((n) => `"${n}"`).join(', ')}. Change the order or the URL patterns on the settings page.`
+    : '';
+  root.querySelector('.clip').title = [scripts, multi, state.label, lastText, help].filter(Boolean).join('\n');
 
-  // Mark the button matching what's in effect: an override, or else the schedule switch.
+  // Mark the button matching what's in effect: an override, or else the job's switch.
   const current = state.overrideAction ?? (state.enabled ? 'enable' : 'disable');
   for (const b of root.querySelectorAll('.op[aria-pressed]:not([data-action="pin"])')) {
     b.setAttribute('aria-pressed', String(b.dataset.action === current));

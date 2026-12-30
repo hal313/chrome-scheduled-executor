@@ -1,8 +1,8 @@
-import { effectiveState, parseTime } from '../scripts/schedule.js';
-import { compilePattern, urlMatches } from '../scripts/match.js';
+import { parseTime, describeBlocks, nextChange, DAY_ORDER, DAY_NAMES, WEEKDAYS } from '../scripts/schedule.js';
+import { compilePattern, urlMatches, matchingJobs } from '../scripts/match.js';
 import {
-  getSettings, saveSettings, userScriptsAvailable, MAX_CODE_BYTES,
-  overlayOrder, overlayScale, OVERLAY_SCALE, OVERLAY_POSITION_KEY, OVERLAY_SCALE_KEY,
+  getSettings, saveSettings, saveJob, saveJobs, saveJobOrder, jobState, jobLabel, jobProblem, jobBytes, newJob,
+  userScriptsAvailable, MAX_JOB_BYTES, overlayOrder, overlayScale, OVERLAY_SCALE, OVERLAY_POSITION_KEY, OVERLAY_SCALE_KEY,
   settingsExport, settingsImport,
 } from '../scripts/settings.js';
 
@@ -16,71 +16,25 @@ const ERROR_CLASSES = ['text-red-600', 'dark:text-red-400'];
 const ON_CLASS = 'font-semibold text-emerald-600 dark:text-emerald-400';
 const OFF_CLASS = 'font-semibold text-slate-500 dark:text-slate-400';
 
-function describeWindow(start, stop) {
-  const s = parseTime(start);
-  const e = parseTime(stop);
-  if (s === null || e === null) return '';
-  if (s === e) return 'Start equals stop: executes all day.';
-  if (s > e) return `Crosses midnight: executes from ${start} until ${stop} the next day.`;
-  return `Executes every minute from ${start} until ${stop}.`;
-}
-
 /** Hint lines are grey normally and red when they report a problem. */
 function setHintError(el, isError) {
   for (const c of ERROR_CLASSES) el.classList.toggle(c, isError);
   for (const c of HINT_CLASSES) el.classList.toggle(c, !isError);
 }
 
-async function renderStatus() {
-  const settings = await getSettings();
-  const { mode, override } = effectiveState(settings, new Date());
-  const until = override
-    ? new Date(override.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : '';
-
-  const state = $('state');
-  if (override && override.mode === 'on') {
-    state.innerHTML = `<span class="${ON_CLASS}">Executing now</span> (turned on until ${until})`;
-  } else if (override && override.span === 'day') {
-    state.innerHTML = `<span class="${OFF_CLASS}">Sleeping</span> (until the end of the day)`;
-  } else if (override) {
-    state.innerHTML = `<span class="${OFF_CLASS}">Off</span> (turned off until ${until})`;
-  } else if (mode === 'disabled') {
-    state.innerHTML = `<span class="${OFF_CLASS}">Disabled</span>`;
-  } else if (mode === 'executing') {
-    state.innerHTML = `<span class="${ON_CLASS}">Executing now</span> (inside the window)`;
-  } else {
-    state.innerHTML = `<span class="${OFF_CLASS}">Waiting</span> (outside the window)`;
-  }
-
-  const { lastStatus } = await chrome.storage.local.get('lastStatus');
-  const el = $('lastStatus');
-  if (lastStatus) {
-    el.textContent = `Last execution ${new Date(lastStatus.at).toLocaleString()}: ${lastStatus.summary}`;
-    setHintError(el, !lastStatus.ok);
-  } else {
-    el.textContent = 'No executions yet.';
-    setHintError(el, false);
-  }
+function setHint(el, text, isError = false) {
+  el.textContent = text;
+  el.hidden = !text;
+  setHintError(el, isError);
 }
 
-async function updateUrlHint() {
-  const pattern = $('url').value.trim();
-  const el = $('urlHint');
-  if (!pattern) {
-    el.textContent = 'Required. Code only runs in tabs whose URL matches this pattern.';
-    setHintError(el, true);
-    return;
-  }
-  if (!compilePattern(pattern)) {
-    el.textContent = 'Not a valid regular expression.';
-    setHintError(el, true);
-    return;
-  }
-  const tabs = await chrome.tabs.query({});
-  const n = tabs.filter((t) => urlMatches(pattern, t.url)).length;
-  el.textContent = `Case-insensitive match against the full page URL. ${n} open tab(s) match right now.`;
-  setHintError(el, false);
+const hhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/** "17:00", or "Mon 08:00" when it isn't today. */
+function when(ms, now = new Date()) {
+  const d = new Date(ms);
+  if (d.toDateString() === now.toDateString()) return hhmm(ms);
+  return `${d.toLocaleDateString([], { weekday: 'short' })} ${hhmm(ms)}`;
 }
 
 async function renderUserScriptsBanner() {
@@ -89,43 +43,6 @@ async function renderUserScriptsBanner() {
     try { ok = await chrome.runtime.sendMessage({ type: 'userScriptsAvailable' }); } catch { /* worker asleep */ }
   }
   $('userScriptsBanner').hidden = Boolean(ok);
-}
-
-function codeTooLong(code) {
-  return new TextEncoder().encode(code).length > MAX_CODE_BYTES;
-}
-
-function updateCodeHint() {
-  const el = $('codeHint');
-  if (codeTooLong($('code').value)) {
-    el.dataset.base ??= el.innerHTML;
-    el.textContent = `Too long: Chrome sync allows about ${MAX_CODE_BYTES / 1000} KB of code.`;
-    setHintError(el, true);
-  } else if (el.dataset.base) {
-    el.innerHTML = el.dataset.base;
-    delete el.dataset.base;
-    setHintError(el, false);
-  }
-}
-
-function updateHint() {
-  $('windowHint').textContent = describeWindow($('startTime').value, $('stopTime').value);
-}
-
-// Fields that each save one setting as soon as they change, by element ID.
-const CHECKBOXES = ['enabled', 'showTitleIndicator', 'showOverlay'];
-const TEXT_FIELDS = ['startTime', 'stopTime', 'url', 'code'];
-
-async function fillForm() {
-  const settings = await getSettings();
-  // Leave the field being typed in alone, so a synced change doesn't wipe unsaved edits.
-  for (const id of CHECKBOXES) $(id).checked = settings[id];
-  for (const id of TEXT_FIELDS) if (document.activeElement !== $(id)) $(id).value = settings[id];
-  for (const box of featureBoxes()) box.checked = settings[box.dataset.setting] !== false;
-  overlayIcons.render(settings.overlayOrder);
-  updateHint();
-  updateUrlHint();
-  updateCodeHint();
 }
 
 let saveStatusTimer;
@@ -142,7 +59,366 @@ function flash(text) {
 async function save(partial) {
   await saveSettings(partial);
   flash('Saved');
-  renderStatus();
+}
+
+// ---- Jobs ------------------------------------------------------------------------
+// One card per job, built from #jobTemplate. Every field saves its job as soon
+// as it changes (text fields: when you leave them); a value that isn't valid
+// isn't saved, and the hint under it says why. Settings synced from another
+// Chrome refresh the cards, leaving the field being typed in alone.
+
+let settings = null;   // the latest settings, with `jobs`
+let jobStatus = {};    // last execution per job id, from chrome.storage.local
+let openTabs = [];     // for the match counts and the overlap warnings
+const expanded = new Set(); // ids of the cards showing their details
+
+const jobIds = () => settings.jobs.map((j) => j.id);
+const jobById = (id) => settings.jobs.find((j) => j.id === id);
+const cardOf = (el) => el.closest('[data-job]');
+const cardFor = (id) => [...$('jobs').children].find((c) => c.dataset.job === id);
+const focused = (el) => document.activeElement === el;
+
+/** The job with `patch` applied, saved if it's valid. Returns the problem, or ''. */
+async function updateJob(id, patch, { rebuildBlocks = false } = {}) {
+  const job = { ...jobById(id), ...patch };
+  const problem = jobProblem(job);
+  if (problem) return problem;
+  settings.jobs = settings.jobs.map((j) => (j.id === id ? job : j));
+  await saveJob(job, jobIds());
+  flash('Saved');
+  renderJob(cardFor(id), { rebuildBlocks });
+  return '';
+}
+
+function createCard(job) {
+  const card = $('jobTemplate').content.firstElementChild.cloneNode(true);
+  card.dataset.job = job.id;
+  // Labels need unique ids to point at.
+  for (const label of card.querySelectorAll('[data-for]')) {
+    const field = card.querySelector(`[data-field="${label.dataset.for}"]`);
+    field.id = `${job.id}-${label.dataset.for}`;
+    label.htmlFor = field.id;
+  }
+  card.querySelector('[data-field="enabled"]').setAttribute('aria-label', 'Job on or off');
+  return card;
+}
+
+function createBlock(block, index) {
+  const li = $('blockTemplate').content.firstElementChild.cloneNode(true);
+  li.dataset.block = String(index);
+  const days = li.querySelector('[data-days]');
+  for (const d of DAY_ORDER) {
+    const b = $('dayTemplate').content.firstElementChild.cloneNode(true);
+    b.dataset.day = String(d);
+    b.textContent = DAY_NAMES[d].slice(0, 2);
+    b.title = DAY_NAMES[d];
+    b.setAttribute('aria-pressed', String(block.days.includes(d)));
+    days.append(b);
+  }
+  li.querySelector('[data-time="start"]').value = block.start;
+  li.querySelector('[data-time="stop"]').value = block.stop;
+  setHint(li.querySelector('[data-block-hint]'), blockHint(block.start, block.stop));
+  return li;
+}
+
+function blockHint(start, stop) {
+  const s = parseTime(start);
+  const e = parseTime(stop);
+  if (s === null || e === null) return '';
+  if (s === e) return 'Start equals stop: all day.';
+  if (s > e) return `Crosses midnight: from ${start} until ${stop} the next day.`;
+  return '';
+}
+
+/** The block a day button or time field belongs to, as { job, index, block }. */
+function blockOf(el) {
+  const job = jobById(cardOf(el).dataset.job);
+  const index = Number(el.closest('[data-block]').dataset.block);
+  return { job, index, block: job.blocks[index] };
+}
+
+/** The job's state, for its card's header and status line. */
+function describeState(job, now = new Date()) {
+  const { mode, override } = jobState(job, settings, now);
+  if (override && override.mode === 'on') return { on: true, text: 'Executing now', detail: `turned on until ${hhmm(override.until)}` };
+  if (override && override.span === 'day') return { on: false, text: 'Sleeping', detail: 'until the end of the day' };
+  if (override) return { on: false, text: 'Off', detail: `turned off until ${hhmm(override.until)}` };
+  if (mode === 'disabled') {
+    return { on: false, text: 'Off', detail: job.enabled ? 'Executing enabled is off' : '' };
+  }
+  const change = nextChange(now, job.blocks);
+  if (mode === 'executing') return { on: true, text: 'Executing now', detail: change ? `until ${when(change, now)}` : '' };
+  return { on: false, text: 'Waiting', detail: change ? `next executes ${when(change, now)}` : 'no times set' };
+}
+
+/**
+ * The open tabs `pattern` matches for the job at `index`, and how many of
+ * them an earlier job takes, or share with later jobs. `pattern` is what's
+ * in the job's URL field, which may not be saved yet.
+ */
+function overlaps(index, pattern) {
+  const jobs = settings.jobs.map((j, i) => (i === index ? { ...j, url: pattern } : j));
+  const tabs = openTabs.filter((t) => urlMatches(pattern, t.url));
+  const earlier = new Map(); // job -> tabs it takes
+  const later = new Map();   // job -> tabs it also matches
+  for (const tab of tabs) {
+    const matches = matchingJobs(jobs, tab.url);
+    const mine = matches.findIndex((j) => j.id === jobs[index].id);
+    for (const j of matches.slice(0, mine)) earlier.set(j, (earlier.get(j) || 0) + 1);
+    if (mine === 0) for (const j of matches.slice(1)) later.set(j, (later.get(j) || 0) + 1);
+  }
+  const same = jobs.slice(0, index).find((j) => j.url.trim() && j.url.trim().toLowerCase() === pattern.trim().toLowerCase());
+  return { tabs, earlier, later, same };
+}
+
+const quoted = (job) => `"${jobLabel(job, settings.jobs.findIndex((j) => j.id === job.id))}"`;
+
+function renderUrlHints(card, index, pattern) {
+  const hint = card.querySelector('[data-hint="url"]');
+  const box = card.querySelector('[data-hint="overlap"]');
+  const dot = card.querySelector('[data-multi-dot]');
+  pattern = pattern.trim();
+  let warning = '';
+  if (!pattern) {
+    setHint(hint, 'Required. This job only runs in tabs whose URL matches this pattern.', true);
+  } else if (!compilePattern(pattern)) {
+    setHint(hint, 'Not a valid regular expression.', true);
+  } else {
+    const { tabs, earlier, later, same } = overlaps(index, pattern);
+    setHint(hint, `Case-insensitive match against the full page URL. ${tabs.length} open tab(s) match right now.`);
+    const parts = [];
+    if (same) parts.push(`Same pattern as ${quoted(same)}, which comes first, so this job never runs.`);
+    for (const [job, n] of earlier) {
+      if (same && job === same) continue;
+      parts.push(`${n} of these tab(s) also match ${quoted(job)}, which comes first, so this job doesn't run there.`);
+    }
+    for (const [job, n] of later) parts.push(`${n} of these tab(s) also match ${quoted(job)}; only this job runs there.`);
+    warning = parts.join(' ');
+  }
+  box.hidden = !warning;
+  box.querySelector('[data-text]').textContent = warning;
+  dot.hidden = !warning;
+  dot.title = warning ? 'Several jobs match some of the same tabs' : '';
+}
+
+function renderCodeHint(card, code) {
+  const job = jobById(card.dataset.job);
+  const hint = card.querySelector('[data-hint="code"]');
+  const bytes = jobBytes({ ...job, code });
+  if (bytes > MAX_JOB_BYTES) {
+    setHint(hint, `Too long: Chrome sync allows about ${Math.floor(MAX_JOB_BYTES / 1000)} KB per job, and this one is ${(bytes / 1000).toFixed(1)} KB.`, true);
+  } else {
+    setHint(hint, 'Runs in each of the job\'s tabs like code typed into its DevTools console. You can use await, and whatever you return is shown below as the last execution. Saved when you leave the box.');
+  }
+}
+
+/** Fills in one card from its job, leaving the field being typed in alone. */
+function renderJob(card, { rebuildBlocks = false } = {}) {
+  if (!card) return;
+  const index = settings.jobs.findIndex((j) => j.id === card.dataset.job);
+  const job = settings.jobs[index];
+  const q = (sel) => card.querySelector(sel);
+
+  const isOpen = expanded.has(job.id);
+  q('[data-expand]').setAttribute('aria-expanded', String(isOpen));
+  q('[data-body]').hidden = !isOpen;
+  q('[data-move="-1"]').disabled = index === 0;
+  q('[data-move="1"]').disabled = index === settings.jobs.length - 1;
+  for (const b of card.querySelectorAll('[data-move]')) {
+    b.setAttribute('aria-label', `Move ${jobLabel(job, index)} ${b.dataset.move === '-1' ? 'up' : 'down'}`);
+  }
+
+  const name = q('[data-field="name"]');
+  q('[data-title]').textContent = focused(name) && name.value.trim() ? name.value.trim() : jobLabel(job, index);
+  const state = describeState(job);
+  q('[data-summary]').textContent = `${state.text} · ${describeBlocks(job.blocks)}`;
+
+  q('[data-field="enabled"]').checked = job.enabled;
+  if (!focused(name)) name.value = job.name;
+  name.placeholder = `Job ${index + 1}`;
+  const url = q('[data-field="url"]');
+  if (!focused(url)) url.value = job.url;
+  const code = q('[data-field="code"]');
+  if (!focused(code)) code.value = job.code;
+
+  // Rebuild the time blocks only when they changed and nothing in them has focus.
+  const list = q('[data-blocks]');
+  const want = JSON.stringify(job.blocks);
+  if (rebuildBlocks || (list.dataset.blocks !== want && !list.contains(document.activeElement))) {
+    list.replaceChildren(...job.blocks.map(createBlock));
+    list.dataset.blocks = want;
+  }
+  setHint(q('[data-hint="blocks"]'), job.blocks.length ? ''
+    : 'No times set: this job only runs while "Run for 1 hour" is on in its overlay.');
+
+  renderUrlHints(card, index, url.value);
+  renderCodeHint(card, code.value);
+
+  q('[data-state]').innerHTML = `<span class="${state.on ? ON_CLASS : OFF_CLASS}">${state.text}</span>`;
+  if (state.detail) q('[data-state]').append(` (${state.detail})`);
+  const last = jobStatus[job.id];
+  const lastEl = q('[data-last]');
+  if (last) {
+    lastEl.textContent = `Last execution ${new Date(last.at).toLocaleString()}: ${last.summary}`;
+    setHintError(lastEl, !last.ok);
+  } else {
+    lastEl.textContent = 'No executions yet.';
+    setHintError(lastEl, false);
+  }
+}
+
+/** Matches the cards to the jobs: adds, removes and reorders them, then fills each in. */
+function renderJobs() {
+  const list = $('jobs');
+  const ids = jobIds();
+  for (const card of [...list.children]) if (!ids.includes(card.dataset.job)) card.remove();
+  // A single job is always open.
+  if (ids.length === 1) expanded.add(ids[0]);
+  ids.forEach((id, i) => {
+    let card = cardFor(id);
+    if (!card) card = createCard(jobById(id));
+    if (list.children[i] !== card) list.insertBefore(card, list.children[i] || null);
+  });
+  $('noJobs').hidden = ids.length > 0;
+  for (const card of list.children) renderJob(card);
+}
+
+async function loadSettings() {
+  settings = await getSettings();
+  for (const id of ['enabled', 'showTitleIndicator', 'showOverlay']) $(id).checked = settings[id];
+  for (const box of featureBoxes()) box.checked = settings[box.dataset.setting] !== false;
+  overlayIcons.render(settings.overlayOrder);
+  renderJobs();
+}
+
+async function loadStatus() {
+  ({ jobStatus = {} } = await chrome.storage.local.get('jobStatus'));
+  openTabs = await chrome.tabs.query({});
+  if (settings) renderJobs();
+}
+
+function initJobs() {
+  const list = $('jobs');
+
+  $('addJob').addEventListener('click', async () => {
+    const job = newJob();
+    settings.jobs = [...settings.jobs, job];
+    expanded.add(job.id);
+    await saveJob(job, jobIds());
+    flash('Job added');
+    renderJobs();
+    cardFor(job.id).querySelector('[data-field="name"]').focus();
+  });
+
+  list.addEventListener('click', async (e) => {
+    const el = e.target.closest('button');
+    if (!el || el.disabled || !cardOf(el)) return;
+    const id = cardOf(el).dataset.job;
+    const job = jobById(id);
+
+    if (el.matches('[data-expand]')) {
+      if (expanded.has(id)) expanded.delete(id);
+      else expanded.add(id);
+      renderJob(cardOf(el));
+    } else if (el.matches('[data-move]')) {
+      const ids = jobIds();
+      const i = ids.indexOf(id);
+      const j = i + Number(el.dataset.move);
+      if (j < 0 || j >= ids.length) return;
+      [settings.jobs[i], settings.jobs[j]] = [settings.jobs[j], settings.jobs[i]];
+      await saveJobOrder(jobIds());
+      flash('Saved');
+      renderJobs();
+      (el.disabled ? cardFor(id).querySelector('[data-move]:not(:disabled)') : el)?.focus();
+    } else if (el.matches('[data-delete]')) {
+      if (!confirm(`Delete the job ${quoted(job)}? This can't be undone, unless you've exported your settings.`)) return;
+      settings.jobs = settings.jobs.filter((j) => j.id !== id);
+      expanded.delete(id);
+      await saveJobs(settings.jobs);
+      delete jobStatus[id];
+      await chrome.storage.local.set({ jobStatus });
+      flash('Job deleted');
+      renderJobs();
+    } else if (el.matches('[data-add-block]')) {
+      const lastBlock = job.blocks[job.blocks.length - 1];
+      const block = lastBlock ? { ...lastBlock, days: [...lastBlock.days] } : { days: [...WEEKDAYS], start: '08:00', stop: '17:00' };
+      const problem = await updateJob(id, { blocks: [...job.blocks, block] }, { rebuildBlocks: true });
+      if (problem) setHint(cardFor(id).querySelector('[data-hint="blocks"]'), `Can't add more times (${problem}).`, true);
+    } else if (el.matches('[data-remove-block]')) {
+      const { index } = blockOf(el);
+      await updateJob(id, { blocks: job.blocks.filter((_, i) => i !== index) }, { rebuildBlocks: true });
+      cardFor(id).querySelector('[data-add-block]').focus();
+    } else if (el.matches('[data-day]')) {
+      const { index, block } = blockOf(el);
+      const day = Number(el.dataset.day);
+      const days = block.days.includes(day) ? block.days.filter((d) => d !== day) : [...block.days, day].sort();
+      const hint = el.closest('[data-block]').querySelector('[data-block-hint]');
+      if (days.length === 0) {
+        setHint(hint, 'Pick at least one day, or remove these times.', true);
+        return;
+      }
+      el.setAttribute('aria-pressed', String(days.includes(day)));
+      await updateJob(id, { blocks: job.blocks.map((b, i) => (i === index ? { ...b, days } : b)) });
+    }
+  });
+
+  list.addEventListener('input', (e) => {
+    const card = cardOf(e.target);
+    if (!card) return;
+    const index = settings.jobs.findIndex((j) => j.id === card.dataset.job);
+    const field = e.target.dataset.field;
+    if (field === 'url') renderUrlHints(card, index, e.target.value);
+    else if (field === 'code') renderCodeHint(card, e.target.value);
+    else if (field === 'name') card.querySelector('[data-title]').textContent = e.target.value.trim() || jobLabel(settings.jobs[index], index);
+    else if (e.target.dataset.time) {
+      const li = e.target.closest('[data-block]');
+      setHint(li.querySelector('[data-block-hint]'),
+        blockHint(li.querySelector('[data-time="start"]').value, li.querySelector('[data-time="stop"]').value));
+    }
+  });
+
+  list.addEventListener('change', async (e) => {
+    const card = cardOf(e.target);
+    if (!card) return;
+    const id = card.dataset.job;
+    const field = e.target.dataset.field;
+    if (field === 'enabled') await updateJob(id, { enabled: e.target.checked });
+    else if (field === 'name') await updateJob(id, { name: e.target.value.trim() });
+    else if (field === 'url') {
+      const url = e.target.value.trim();
+      if (compilePattern(url)) await updateJob(id, { url });
+    } else if (field === 'code') {
+      await updateJob(id, { code: e.target.value }); // too long: not saved, and the hint says so
+    } else if (e.target.dataset.time) {
+      const value = e.target.value;
+      if (parseTime(value) === null) return;
+      const { job, index } = blockOf(e.target);
+      await updateJob(id, { blocks: job.blocks.map((b, i) => (i === index ? { ...b, [e.target.dataset.time]: value } : b)) });
+    }
+  });
+
+  // Tab indents in the code box.
+  list.addEventListener('keydown', (e) => {
+    if (e.target.dataset.field === 'code' && e.key === 'Tab' && !e.shiftKey) {
+      e.preventDefault();
+      e.target.setRangeText('  ', e.target.selectionStart, e.target.selectionEnd, 'end');
+    }
+  });
+
+  // A field that loses focus may have been left alone during a sync; catch up.
+  list.addEventListener('focusout', (e) => {
+    const card = cardOf(e.target);
+    if (card) setTimeout(() => renderJob(card), 0);
+  });
+
+  // Tabs opening, closing or navigating change the match counts and warnings.
+  const refreshTabs = async () => {
+    openTabs = await chrome.tabs.query({});
+    renderJobs();
+  };
+  chrome.tabs.onUpdated.addListener((_id, info) => { if (info.url) refreshTabs(); });
+  chrome.tabs.onRemoved.addListener(refreshTabs);
+  chrome.tabs.onCreated.addListener(refreshTabs);
 }
 
 // ---- Overlay: icon order and switches (synced) --------------------------------
@@ -305,7 +581,8 @@ function initBackup() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showBackup(`Exported ${Object.keys(data.settings).length} settings.`);
+    const n = data.settings.jobs.length;
+    showBackup(`Exported ${n} job${n === 1 ? '' : 's'} and ${Object.keys(data.settings).length - 1} other settings.`);
   });
 
   const input = $('importSettings');
@@ -325,31 +602,27 @@ function initBackup() {
       showBackup('No usable settings in this file, so nothing changed.', true);
       return;
     }
+    const jobs = result.settings.jobs;
+    if (jobs && jobs.length === 0 && !confirm(`${file.name} has no jobs. Import it anyway, deleting all your jobs?`)) return;
     await save(result.settings);
     const skipped = result.ignored.length
       ? ` Skipped ${result.ignored.length} unknown or invalid: ${result.ignored.join(', ')}.` : '';
-    showBackup(`Imported ${n} setting${n === 1 ? '' : 's'} from ${file.name}.${skipped}`);
+    const others = n - (jobs ? 1 : 0);
+    const what = [
+      jobs ? `${jobs.length} job${jobs.length === 1 ? '' : 's'} (replacing the ones you had)` : '',
+      others ? `${others} other setting${others === 1 ? '' : 's'}` : '',
+    ].filter(Boolean).join(' and ');
+    showBackup(`Imported ${what} from ${file.name}.${skipped}`);
   });
 }
 
 async function init() {
   $('version').textContent = `Version ${chrome.runtime.getManifest().version}`;
-  await fillForm();
+  initJobs();
+  await loadStatus();
+  await loadSettings();
   renderUserScriptsBanner();
-  renderStatus();
 
-  $('startTime').addEventListener('input', updateHint);
-  $('stopTime').addEventListener('input', updateHint);
-  $('url').addEventListener('input', updateUrlHint);
-  $('code').addEventListener('input', updateCodeHint);
-  $('code').addEventListener('keydown', (e) => {
-    if (e.key === 'Tab' && !e.shiftKey) {
-      e.preventDefault();
-      e.target.setRangeText('  ', e.target.selectionStart, e.target.selectionEnd, 'end');
-    }
-  });
-  // Overrides expire on their own; keep the status line current.
-  setInterval(renderStatus, 30 * 1000);
   $('openDetails').addEventListener('click', () => {
     chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` });
   });
@@ -357,10 +630,8 @@ async function init() {
   window.addEventListener('focus', renderUserScriptsBanner);
   document.addEventListener('visibilitychange', renderUserScriptsBanner);
 
-  // Save each field as soon as it changes (text fields: when you leave them),
-  // like the Google Calendar Enhancements options page. Invalid values aren't saved;
-  // their hint explains why.
-  for (const id of CHECKBOXES) {
+  // Save each switch as soon as it changes, like the Google Calendar Enhancements options page.
+  for (const id of ['enabled', 'showTitleIndicator', 'showOverlay']) {
     $(id).addEventListener('change', () => save({ [id]: $(id).checked }));
   }
   for (const box of featureBoxes()) {
@@ -368,26 +639,17 @@ async function init() {
   }
   initOverlayLayout();
   initBackup();
-  for (const id of ['startTime', 'stopTime']) {
-    $(id).addEventListener('change', () => {
-      if (parseTime($(id).value) !== null) save({ [id]: $(id).value });
-    });
-  }
-  $('url').addEventListener('change', () => {
-    const url = $('url').value.trim();
-    if (compilePattern(url)) save({ url });
-    else updateUrlHint();
-  });
-  $('code').addEventListener('change', () => {
-    const code = $('code').value;
-    if (!codeTooLong(code)) save({ code });
-    else updateCodeHint();
-  });
+
+  // Overrides expire and times come and go; keep the states current.
+  setInterval(() => renderJobs(), 30 * 1000);
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    // Settings saved in another Chrome (same Google account) arrive via sync.
-    if (area === 'sync' && Object.keys(changes).some((k) => k !== 'override')) fillForm();
-    renderStatus();
+    // Saved here, or in another Chrome (same Google account) via sync.
+    if (area === 'sync') loadSettings();
+    if (area === 'local' && changes.jobStatus) {
+      jobStatus = changes.jobStatus.newValue || {};
+      renderJobs();
+    }
   });
 }
 

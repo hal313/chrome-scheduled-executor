@@ -28,3 +28,13 @@ export function urlMatches(pattern, pageUrl) {
   if (!re || typeof pageUrl !== 'string' || pageUrl === '') return false;
   return re.test(pageUrl);
 }
+
+/**
+ * The jobs whose pattern matches `pageUrl`, in order. The first is the one
+ * the tab belongs to: it runs that job's code and its overlay shows that job.
+ * @param {{ url: string }[]} jobs
+ * @param {string} pageUrl
+ */
+export function matchingJobs(jobs, pageUrl) {
+  return (jobs || []).filter((job) => urlMatches(job.url, pageUrl));
+}

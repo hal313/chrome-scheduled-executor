@@ -1,10 +1,13 @@
-// Service worker. Wakes once a minute via chrome.alarms and, while the current
-// local time is inside the configured start/stop window, runs the code from the
-// settings page (see execute()) in every open tab whose URL matches the configured `url` regular expression.
+// Service worker. Wakes once a minute via chrome.alarms and runs each job whose
+// schedule includes the current local time: its code (see execute()) runs in
+// every open tab that belongs to it. A tab belongs to the first job, in the
+// settings page's order, whose URL pattern matches it.
 
-import { effectiveState, endOfDay, nextMinuteBoundary, OVERRIDE_MS } from './schedule.js';
-import { urlMatches } from './match.js';
-import { getSettings, userScriptsAvailable, overlayOrder, hiddenOverlayIcons } from './settings.js';
+import { endOfDay, nextChange, nextMinuteBoundary, describeBlocks, OVERRIDE_MS } from './schedule.js';
+import { matchingJobs } from './match.js';
+import {
+  getSettings, saveJob, saveOverride, jobLabel, jobState, userScriptsAvailable, overlayOrder, hiddenOverlayIcons,
+} from './settings.js';
 import { setIndicator, TITLE_PREFIX } from './indicator.js';
 
 const ALARM_NAME = 'execute-tick';
@@ -37,12 +40,12 @@ ${code}
 })()`;
 }
 
-async function execute(tab, settings) {
+async function execute(tab, job) {
   const [injection] = await chrome.userScripts.execute({
     target: { tabId: tab.id },
     world: 'MAIN',
     injectImmediately: true,
-    js: [{ code: wrap(settings.code) }],
+    js: [{ code: wrap(job.code) }],
   });
   if (injection && injection.error) throw new Error(injection.error);
   const outcome = injection && injection.result;
@@ -52,16 +55,9 @@ async function execute(tab, settings) {
 }
 // ---------------------------------------------------------------------------
 
-/**
- * Open tabs whose URL matches the configured pattern, split into loaded tabs
- * and discarded ones (put to sleep by Memory Saver), which can't run code.
- */
-async function findMatchingTabs(pattern) {
-  const tabs = (await chrome.tabs.query({})).filter((tab) => urlMatches(pattern, tab.url));
-  return {
-    loaded: tabs.filter((tab) => !tab.discarded),
-    asleep: tabs.filter((tab) => tab.discarded),
-  };
+/** Every open tab with the jobs whose pattern matches it (the first is the tab's job). */
+async function tabsWithJobs(jobs) {
+  return (await chrome.tabs.query({})).map((tab) => ({ tab, matches: matchingJobs(jobs, tab.url) }));
 }
 
 async function ensureAlarm() {
@@ -73,16 +69,33 @@ async function ensureAlarm() {
   });
 }
 
-async function recordStatus(status) {
-  await chrome.storage.local.set({ lastStatus: { ...status, at: Date.now() } });
+// Jobs run at the same time, and each records its results with a read and a
+// write; one after another, so one job's write doesn't undo another's.
+let recording = Promise.resolve();
+function serially(fn) {
+  const next = recording.then(fn, fn);
+  recording = next.catch(() => {});
+  return next;
 }
 
-function isActive(settings) {
-  return effectiveState(settings, new Date()).executing;
+/** The last execution of each job, by job id, shown on the settings page. Kept per browser. */
+function recordStatus(jobId, status) {
+  return serially(async () => {
+    const { jobStatus = {} } = await chrome.storage.local.get('jobStatus');
+    jobStatus[jobId] = { ...status, at: Date.now() };
+    await chrome.storage.local.set({ jobStatus });
+  });
 }
 
 function hhmm(ms) {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+/** "17:00", or "Mon 08:00" when it isn't today. */
+function when(ms, now = new Date()) {
+  const d = new Date(ms);
+  if (d.toDateString() === now.toDateString()) return hhmm(ms);
+  return `${d.toLocaleDateString([], { weekday: 'short' })} ${hhmm(ms)}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -93,44 +106,50 @@ function hhmm(ms) {
 // Tabs currently showing something are remembered in session storage, so a
 // tab that stops matching gets cleaned up.
 
-/** What a matching tab should show right now. */
-function indicatorState(settings) {
-  const { mode, executing, override } = effectiveState(settings, new Date());
-  const allDay = settings.startTime === settings.stopTime;
+/** What a tab belonging to `job` should show right now. `others` are later jobs that match it too. */
+function indicatorState(job, index, others, settings) {
+  const now = new Date();
+  const { mode, executing, override } = jobState(job, settings, now);
+  const name = `Scheduled Executor: ${jobLabel(job, index)}`;
   let label;
   if (override && override.mode === 'on') {
-    label = `Scheduled Executor: on until ${hhmm(override.until)} (1-hour override)`;
+    label = `${name}: on until ${hhmm(override.until)} (1-hour override)`;
   } else if (override && override.span === 'day') {
-    label = 'Scheduled Executor: sleep until the end of the day';
+    label = `${name}: sleep until the end of the day`;
   } else if (override) {
-    label = `Scheduled Executor: turned off until ${hhmm(override.until)} (1-hour override)`;
+    label = `${name}: turned off until ${hhmm(override.until)} (1-hour override)`;
+  } else if (mode === 'disabled') {
+    label = settings.enabled ? `${name}: turned off` : `${name}: executing is turned off for every job`;
   } else {
-    label = {
-      executing: `Scheduled Executor: executing every minute ${allDay ? 'all day' : `until ${settings.stopTime}`}`,
-      waiting: `Scheduled Executor: waiting, executes from ${settings.startTime} to ${settings.stopTime}`,
-      disabled: 'Scheduled Executor: executing is turned off',
-    }[mode];
+    const change = nextChange(now, job.blocks);
+    label = mode === 'executing'
+      ? `${name}: executing every minute${change ? ` until ${when(change, now)}` : ''}`
+      : `${name}: waiting${change ? `, next executes ${when(change, now)}` : ''}`;
+    label += `\nSchedule: ${describeBlocks(job.blocks)}`;
   }
   return {
     prefix: TITLE_PREFIX,
     title: executing && settings.showTitleIndicator,
     overlay: settings.showOverlay ? mode : null,
+    jobId: job.id,
     overridden: Boolean(override),
     overrideMode: override ? override.mode : null,
     // Which overlay button started the override, so it can be highlighted.
     overrideAction: override ? (override.span === 'day' ? 'sleep-day' : override.mode) : null,
-    enabled: Boolean(settings.enabled),
+    enabled: Boolean(job.enabled),
     label,
     order: overlayOrder(settings.overlayOrder),
     hiddenIcons: hiddenOverlayIcons(settings),
     // "Allow User Scripts" is off, so nothing can run: a red dot on the badge.
     needsUserScripts: !userScriptsAvailable(),
+    // Other jobs match this page too, but only this one is used here: a yellow dot.
+    alsoMatching: others.map((j) => jobLabel(j, settings.jobs.indexOf(j))),
   };
 }
 
 const NOTHING = {
-  prefix: TITLE_PREFIX, title: false, overlay: null, overridden: false, overrideMode: null, overrideAction: null, enabled: false, label: '',
-  order: overlayOrder(), hiddenIcons: [], needsUserScripts: false,
+  prefix: TITLE_PREFIX, title: false, overlay: null, jobId: null, overridden: false, overrideMode: null, overrideAction: null,
+  enabled: false, label: '', order: overlayOrder(), hiddenIcons: [], needsUserScripts: false, alsoMatching: [],
 };
 
 async function applyIndicator(tabId, state) {
@@ -148,8 +167,6 @@ async function applyIndicator(tabId, state) {
 
 async function refreshIndicators(settings, onlyTabId) {
   settings ??= await getSettings();
-  const base = indicatorState(settings);
-  const wantsAny = base.title || base.overlay !== null;
   const { indicatorTabs = [] } = await chrome.storage.session.get('indicatorTabs');
   const { tabRuns = {} } = await chrome.storage.session.get('tabRuns');
   const shown = new Set(indicatorTabs);
@@ -159,11 +176,15 @@ async function refreshIndicators(settings, onlyTabId) {
     : [await chrome.tabs.get(onlyTabId).catch(() => null)].filter(Boolean);
 
   await Promise.all(tabs.map(async (tab) => {
-    if (urlMatches(settings.url, tab.url)) {
+    const [job, ...others] = matchingJobs(settings.jobs, tab.url);
+    if (job) {
       // Always send matching tabs their full state, even "show nothing", so turning
       // an indicator off removes it whether or not the tab is in `shown` (which is
       // wiped when the extension reloads, and can lose tabs to overlapping refreshes).
-      const state = wantsAny ? { ...base, lastRun: tabRuns[tab.id] } : NOTHING;
+      const base = indicatorState(job, settings.jobs.indexOf(job), others, settings);
+      const wantsAny = base.title || base.overlay !== null;
+      const run = tabRuns[tab.id];
+      const state = wantsAny ? { ...base, lastRun: run && run.jobId === job.id ? run : undefined } : NOTHING;
       if (await applyIndicator(tab.id, state)) shown.add(tab.id);
     } else if (shown.has(tab.id)) {
       await applyIndicator(tab.id, NOTHING);
@@ -179,62 +200,73 @@ async function refreshIndicators(settings, onlyTabId) {
   await chrome.storage.session.set({ indicatorTabs: [...shown] });
 }
 
-async function recordTabRuns(tabs, results) {
-  const { tabRuns = {} } = await chrome.storage.session.get('tabRuns');
-  const at = Date.now();
-  tabs.forEach((tab, i) => {
-    const r = results[i];
-    tabRuns[tab.id] = r.status === 'fulfilled'
-      ? { ok: true, summary: r.value === undefined ? 'ok' : String(r.value), at }
-      : { ok: false, summary: String(r.reason?.message ?? r.reason), at };
+function recordTabRuns(job, tabs, results) {
+  return serially(async () => {
+    const { tabRuns = {} } = await chrome.storage.session.get('tabRuns');
+    const at = Date.now();
+    tabs.forEach((tab, i) => {
+      const r = results[i];
+      tabRuns[tab.id] = r.status === 'fulfilled'
+        ? { jobId: job.id, ok: true, summary: r.value === undefined ? 'ok' : String(r.value), at }
+        : { jobId: job.id, ok: false, summary: String(r.reason?.message ?? r.reason), at };
+    });
+    await chrome.storage.session.set({ tabRuns });
   });
-  await chrome.storage.session.set({ tabRuns });
 }
 
-async function runTick(settings) {
-  if (!isActive(settings)) return;
-
-  const { loaded: tabs, asleep } = await findMatchingTabs(settings.url);
+/** Runs one job in `tabs` (the open tabs that belong to it, asleep or not). */
+async function runJob(job, all) {
+  const tabs = all.filter((tab) => !tab.discarded);
   if (tabs.length === 0) {
-    const summary = asleep.length > 0
-      ? `Skipped: ${asleep.length} matching tab(s), all asleep (discarded by Chrome)`
+    const summary = all.length > 0
+      ? `Skipped: ${all.length} matching tab(s), all asleep (discarded by Chrome)`
       : 'Skipped: no open tab matches the URL pattern';
-    await recordStatus({ ok: true, summary });
+    await recordStatus(job.id, { ok: true, summary });
     return;
   }
 
-  if (!settings.code || settings.code.trim() === '') {
-    await recordStatus({ ok: true, summary: 'Skipped: no code configured' });
+  if (!job.code || job.code.trim() === '') {
+    await recordStatus(job.id, { ok: true, summary: 'Skipped: no code configured' });
     return;
   }
   if (!userScriptsAvailable()) {
-    await recordStatus({
+    await recordStatus(job.id, {
       ok: false,
       summary: 'Not run: turn on "Allow User Scripts" for this extension in chrome://extensions (Details).',
     });
     return;
   }
 
-  const results = await Promise.allSettled(tabs.map((tab) => execute(tab, settings)));
-  await recordTabRuns(tabs, results);
+  const results = await Promise.allSettled(tabs.map((tab) => execute(tab, job)));
+  await recordTabRuns(job, tabs, results);
 
   const failures = results.filter((r) => r.status === 'rejected');
-  failures.forEach((f) => console.error('[executor] execute failed', f.reason));
+  failures.forEach((f) => console.error(`[executor] ${job.name || job.id}: execute failed`, f.reason));
 
   const first = results.find((r) => r.status === 'fulfilled');
   const detail = first
     ? (first.value === undefined ? '' : String(first.value))
     : String(failures[0].reason?.message ?? failures[0].reason);
-  await recordStatus({
+  await recordStatus(job.id, {
     ok: failures.length === 0,
     summary: `${tabs.length} tab(s), ${failures.length} failed. ${detail}`.trim(),
   });
 }
 
-async function onTick() {
+/** Runs every job that's executing now (or only `onlyJobId`), each in the tabs that belong to it. */
+async function runTick(settings, onlyJobId) {
+  const now = new Date();
+  const due = settings.jobs.filter((job) => (onlyJobId === undefined || job.id === onlyJobId)
+    && jobState(job, settings, now).executing);
+  if (due.length === 0) return;
+  const tabs = await tabsWithJobs(settings.jobs);
+  await Promise.all(due.map((job) => runJob(job, tabs.filter((t) => t.matches[0] === job).map((t) => t.tab))));
+}
+
+async function onTick(onlyJobId) {
   const settings = await getSettings();
   try {
-    await runTick(settings);
+    await runTick(settings, onlyJobId);
   } finally {
     // Every minute, so indicators change as the time window opens/closes.
     await refreshIndicators(settings);
@@ -264,37 +296,41 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     // rather than at the next minute's tick.
     refreshIndicators();
   }
-  if (msg.type === 'setOverride') setOverride(msg.mode, msg.span).then(() => sendResponse(true));
-  if (msg.type === 'setSchedule') setSchedule(msg.enabled).then(() => sendResponse(true));
+  if (msg.type === 'setOverride') setOverride(msg.jobId, msg.mode, msg.span).then(() => sendResponse(true));
+  if (msg.type === 'setSchedule') setSchedule(msg.jobId, msg.enabled).then(() => sendResponse(true));
   if (msg.type === 'openOptions') chrome.runtime.openOptionsPage();
   return msg.type === 'setOverride' || msg.type === 'setSchedule'; // keep the channel open for the async reply
 });
 
 /**
- * Buttons on the overlay: 'on' / 'off' for the next hour, 'off' with span 'day'
- * until midnight ("Sleep until the end of the day"), or null to go back to the
- * normal schedule. Stored in sync storage so every signed-in browser follows it.
+ * Buttons on the overlay, for the tab's job: 'on' / 'off' for the next hour,
+ * 'off' with span 'day' until midnight ("Sleep until the end of the day"), or
+ * null to go back to its schedule. Stored in sync storage so every signed-in
+ * browser follows it.
  */
-async function setOverride(mode, span = 'hour') {
+async function setOverride(jobId, mode, span = 'hour') {
+  if (!jobId) return;
   if (mode === 'off' && span === 'day') {
-    await chrome.storage.sync.set({ override: { mode, until: endOfDay(new Date()), span: 'day' } });
+    await saveOverride(jobId, { mode, until: endOfDay(new Date()), span: 'day' });
   } else if (mode === 'on' || mode === 'off') {
-    await chrome.storage.sync.set({ override: { mode, until: Date.now() + OVERRIDE_MS, span: 'hour' } });
+    await saveOverride(jobId, { mode, until: Date.now() + OVERRIDE_MS, span: 'hour' });
   } else {
-    await chrome.storage.sync.remove('override');
+    await saveOverride(jobId, null);
   }
   // Execute right away when switched on, instead of waiting for the next minute.
-  if (mode === 'on') await onTick();
+  if (mode === 'on') await onTick(jobId);
 }
 
 /**
- * Enable / disable buttons on the overlay: turn the normal schedule on or off
- * (the "Executing enabled" setting) and cancel any 1-hour override, so the
- * choice takes effect right away instead of after the override ends.
+ * Enable / disable buttons on the overlay: turn the tab's job on or off and
+ * cancel its override, so the choice takes effect right away instead of
+ * after the override ends.
  */
-async function setSchedule(enabled) {
-  await chrome.storage.sync.set({ enabled: Boolean(enabled) });
-  await chrome.storage.sync.remove('override');
+async function setSchedule(jobId, enabled) {
+  const job = (await getSettings()).jobs.find((j) => j.id === jobId);
+  if (!job) return;
+  await saveJob({ ...job, enabled: Boolean(enabled) });
+  await saveOverride(jobId, null);
 }
 
 chrome.alarms.onAlarm.addListener((alarm) => {

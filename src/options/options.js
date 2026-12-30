@@ -2,7 +2,7 @@ import { parseTime, describeBlocks, nextChange, DAY_ORDER, DAY_NAMES, WEEKDAYS }
 import { compilePattern, urlMatches, matchingJobs } from '../scripts/match.js';
 import {
   getSettings, saveSettings, saveJob, saveJobs, saveJobOrder, jobState, jobLabel, jobProblem, jobBytes, newJob,
-  userScriptsAvailable, MAX_JOB_BYTES, overlayOrder, overlayScale, OVERLAY_SCALE, OVERLAY_POSITION_KEY, OVERLAY_SCALE_KEY,
+  userScriptsAvailable, MAX_JOB_BYTES, MAX_NAME_LENGTH, overlayOrder, overlayScale, OVERLAY_SCALE, OVERLAY_POSITION_KEY, OVERLAY_SCALE_KEY,
   settingsExport, settingsImport,
 } from '../scripts/settings.js';
 
@@ -331,6 +331,24 @@ function initJobs() {
       flash('Saved');
       renderJobs();
       (el.disabled ? cardFor(id).querySelector('[data-move]:not(:disabled)') : el)?.focus();
+    } else if (el.matches('[data-duplicate]')) {
+      // A copy just below the original, open, with its name marked as a copy.
+      const index = settings.jobs.indexOf(job);
+      const name = `${jobLabel(job, index)} (copy)`.slice(0, MAX_NAME_LENGTH);
+      const copy = { ...structuredClone(job), id: newJob().id, name };
+      const problem = jobProblem(copy);
+      if (problem) {
+        alert(`Can't duplicate ${quoted(job)} (${problem}).`);
+        return;
+      }
+      settings.jobs.splice(index + 1, 0, copy);
+      expanded.add(copy.id);
+      await saveJob(copy, jobIds());
+      flash('Job duplicated');
+      renderJobs();
+      const field = cardFor(copy.id).querySelector('[data-field="name"]');
+      field.focus();
+      field.select();
     } else if (el.matches('[data-delete]')) {
       if (!confirm(`Delete the job ${quoted(job)}? This can't be undone, unless you've exported your settings.`)) return;
       settings.jobs = settings.jobs.filter((j) => j.id !== id);

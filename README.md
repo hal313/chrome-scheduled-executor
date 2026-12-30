@@ -47,8 +47,10 @@ waiting or off) and when it runs.
 | Code to execute   | The JavaScript run in each of the job's tabs every minute. See below. The first job starts with the keydown snippet. |
 | On/off switch     | Turns this job's schedule on or off. The overlay's **Turn this job on/off** buttons use the same switch. |
 
-Below the code, the card shows the job's state and the result of its last execution. **Delete job**
-removes it (after asking).
+Below the code, the card shows the job's state and the result of its last execution. **Duplicate job**
+adds a copy just below it, named "… (copy)", with the same pattern, times, code and switch; since the
+copy comes second, it won't run in the same tabs until you change its pattern or move it up.
+**Delete job** removes a job (after asking).
 
 Time rules for a block:
 

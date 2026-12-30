@@ -1,6 +1,7 @@
 import { parseTime, describeRuns, describeInterval, scheduleBlocks, nextChange, validInterval, MAX_INTERVAL, DAY_ORDER, DAY_NAMES, WEEKDAYS } from '../scripts/schedule.js';
 import { compilePattern, urlMatches, matchingJobs } from '../scripts/match.js';
 import { activeLease, instanceLabel, SETTLE_MS } from '../scripts/lease.js';
+import { attachEditor } from './code-editor.js';
 import {
   getSettings, saveSettings, saveJob, saveJobs, saveJobOrder, jobState, jobLabel, jobProblem, jobBytes, newJob,
   userScriptsAvailable, MAX_JOB_BYTES, MAX_NAME_LENGTH, overlayOrder, overlayScale, OVERLAY_SCALE, OVERLAY_POSITION_KEY, OVERLAY_SCALE_KEY,
@@ -95,9 +96,27 @@ async function updateJob(id, patch, { rebuildBlocks = false } = {}) {
   return '';
 }
 
+const editors = new WeakMap(); // card -> its code editor
+
+/**
+ * Under the code box: a syntax error in red, or names that aren't defined
+ * anywhere (in the code or as a global) in amber; nothing when it's all fine.
+ */
+function showChecks(card, error, unknown) {
+  setHint(card.querySelector('[data-hint="syntax"]'),
+    error ? `Syntax error on line ${error.line}, column ${error.column}: ${error.message}.` : '', true);
+  const names = card.querySelector('[data-hint="names"]');
+  const list = unknown.map((u) => `${u.name} (line ${u.line})`).join(', ');
+  names.textContent = unknown.length
+    ? `Not defined in this code or by the browser: ${list}. Unless the page defines ${unknown.length === 1 ? 'it' : 'them'}, the code fails with "${unknown[0].name} is not defined" when it gets there. A typo?`
+    : '';
+  names.hidden = !unknown.length;
+}
+
 function createCard(job) {
   const card = $('jobTemplate').content.firstElementChild.cloneNode(true);
   card.dataset.job = job.id;
+  editors.set(card, attachEditor(card.querySelector('[data-field="code"]'), (error, unknown) => showChecks(card, error, unknown)));
   // Labels need unique ids to point at.
   for (const label of card.querySelectorAll('[data-for]')) {
     const field = card.querySelector(`[data-field="${label.dataset.for}"]`);
@@ -278,7 +297,10 @@ function renderJob(card, { rebuildBlocks = false } = {}) {
   const url = q('[data-field="url"]');
   if (!focused(url)) url.value = job.url;
   const code = q('[data-field="code"]');
-  if (!focused(code)) code.value = job.code;
+  if (!focused(code) && code.value !== job.code) {
+    code.value = job.code;
+    editors.get(card).refresh();
+  }
   const interval = q('[data-field="interval"]');
   if (!focused(interval)) interval.value = String(job.interval);
   interval.setAttribute('aria-label', 'Minutes between runs');
@@ -534,14 +556,6 @@ function initJobs() {
       if (parseTime(value) === null) return;
       const { job, index } = blockOf(e.target);
       await updateJob(id, { blocks: job.blocks.map((b, i) => (i === index ? { ...b, [e.target.dataset.time]: value } : b)) });
-    }
-  });
-
-  // Tab indents in the code box.
-  list.addEventListener('keydown', (e) => {
-    if (e.target.dataset.field === 'code' && e.key === 'Tab' && !e.shiftKey) {
-      e.preventDefault();
-      e.target.setRangeText('  ', e.target.selectionStart, e.target.selectionEnd, 'end');
     }
   });
 

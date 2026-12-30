@@ -199,7 +199,16 @@ For this to work:
 
 ## The code to execute
 
-Type the code in the job's **Code to execute** box on the settings page; it's saved when you click outside the box. It syncs with
+Type the code in the job's **Code to execute** box on the settings page; it's saved when you click outside the box.
+The box has line numbers, highlights the code (keywords, strings, numbers, regular expressions and
+comments), and checks it as you type: a syntax error shows in red under the box, with its line and
+column, its line number turns red, and the spot is underlined, so a typo shows before the next run rather than as a red **Last execution**.
+A misspelt name (`ture` for `true`) isn't a syntax error, so the box also looks for names the code
+uses but never defines and that aren't browser globals: they're underlined in amber and listed under
+the box. That's a warning, not an error, since the page may define the name itself (`jQuery`, its own
+functions); if it doesn't, the code fails with "… is not defined" when it gets there. (Code with a
+syntax error is still saved, so you don't lose it; it fails when it runs.) Tab indents by two spaces,
+and Enter keeps the current line's indent. It syncs with
 the other settings, so it's the same in every Chrome you're signed in to.
 
 The code runs inside each of the job's pages, the same as if you pasted it into that page's DevTools
@@ -262,9 +271,11 @@ it, unlike `eval`, which Manifest V3 doesn't allow in extensions.
 │   │   ├── indicator.js      Tab-title prefix and corner overlay injected into matching tabs
 │   │   ├── lease.js          Which computer runs a one-computer-only job (tested)
 │   │   └── settings.js       Defaults, jobs and their storage, overlay order and size helpers, export/import (tested)
+│   ├── vendor/acorn/     acorn, a JavaScript parser (MIT), for the code box: copied from node_modules by `npm run vendor`
 │   └── options/          The settings and status page (also the toolbar pop-up)
 │       ├── options.html
 │       ├── options.js
+│       ├── code-editor.js    The code box: syntax highlighting and checking, with acorn (tested)
 │       ├── tailwind.css  Tailwind source for the options page
 │       └── options.css   Built from tailwind.css (committed, so src/ works without a build)
 ├── ext/
@@ -300,6 +311,21 @@ npm test
 ```
 
 [ESLint](https://eslint.org/) checks `src/`, `ext/scripts/` and `test/` with the settings in `eslint.config.mjs`. The tests cover the day/time blocks, URL matching and which job a tab belongs to, the settings (jobs and their storage and migration, overlay order and size, export and import), the package and deploy scripts, and checks on the extension as a whole: matching versions, and that every file the manifest, the modules and the options page refer to exists.
+
+## The vendored parser
+
+The code box uses [acorn](https://github.com/acornjs/acorn) to highlight and check the code. Chrome
+extensions can't load code from a CDN, and Manifest V3 doesn't allow `eval` or `new Function`, so the
+code can't be test-compiled any other way. acorn is a dev dependency, and its ES module build is copied
+into `src/vendor/acorn/` (with its licence) and committed, so `src/` works without a build step. To
+update it:
+
+```
+npm install --save-dev acorn@latest
+npm run vendor
+```
+
+A test checks that the copy in `src/vendor/` matches the installed version.
 
 ## Styling the settings page
 

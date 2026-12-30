@@ -151,7 +151,19 @@
 
           <div>
             <label class="font-medium" data-for="code">Code to execute (JavaScript)</label>
-            <textarea data-field="code" rows="12" spellcheck="false" wrap="off" placeholder="return document.title;" class="field mt-1 block w-full resize-y font-mono text-xs/5 [tab-size:2]"></textarea>
+            <!-- The code editor (code-editor.js): the highlighted code is drawn behind the textarea,
+                 whose own text is transparent, and the line numbers in a gutter over its left padding.
+                 All three need the same font, line height, top padding and border to line up. -->
+            <div class="relative mt-1">
+              <pre data-code-highlight aria-hidden="true"
+                class="field pointer-events-none absolute inset-0 m-0 overflow-hidden pl-12 font-mono text-xs/5 whitespace-pre text-slate-800 [tab-size:2] dark:text-slate-200"></pre>
+              <div data-code-lines aria-hidden="true"
+                class="pointer-events-none absolute top-px bottom-px left-px z-10 w-10 overflow-hidden rounded-l-md border-r border-slate-200 bg-slate-50 py-1 pr-2 text-right font-mono text-xs/5 whitespace-pre text-slate-400 select-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500"></div>
+              <textarea data-field="code" rows="12" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off" placeholder="return document.title;"
+                class="field relative block w-full resize-y bg-transparent pl-12 font-mono text-xs/5 text-transparent caret-slate-900 [tab-size:2] placeholder:text-slate-400 selection:bg-blue-300/40 dark:bg-transparent dark:caret-white dark:placeholder:text-slate-500"></textarea>
+            </div>
+            <p data-hint="syntax" hidden class="mt-2 text-sm"></p>
+            <p data-hint="names" hidden class="mt-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/50 dark:text-amber-200"></p>
             <p data-hint="code" class="mt-2 text-sm text-slate-500 dark:text-slate-400"></p>
           </div>
 

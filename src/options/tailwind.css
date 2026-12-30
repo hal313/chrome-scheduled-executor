@@ -5,6 +5,7 @@
 @import "tailwindcss" source(none);
 @source "./options.html";
 @source "./options.js";
+@source "./code-editor.js";
 
 /* On/off switch: a checkbox drawn as a sliding toggle. */
 @layer components {

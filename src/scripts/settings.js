@@ -30,9 +30,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
 
   // The overlay's icons, left to right (the state icon always stays at the
   // right-hand end). Names are the buttons' data-action values in indicator.js.
-  overlayOrder: ['options', 'pin', 'sleep-day', 'off', 'on', 'run-now', 'resume', 'enable', 'disable'],
+  overlayOrder: ['options', 'pin', 'anchor', 'sleep-day', 'off', 'on', 'run-now', 'resume', 'enable', 'disable'],
   // Which icons the overlay shows (the gear always shows).
   featurePin: true, // the pin (off also unpins the overlay)
+  featureAnchor: true, // Anchor to an element on the page
   featureSleepDay: true, // Sleep until the end of the day
   featureSleepHour: true, // Sleep for 1 hour
   featureRunHour: true, // Run for 1 hour
@@ -45,6 +46,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
 // Each overlay icon's on/off setting, by its name in overlayOrder.
 export const OVERLAY_FEATURES = Object.freeze({
   pin: 'featurePin',
+  anchor: 'featureAnchor',
   'sleep-day': 'featureSleepDay',
   off: 'featureSleepHour',
   on: 'featureRunHour',
@@ -98,12 +100,14 @@ export function hiddenOverlayIcons(settings) {
 
 // ---- Jobs ------------------------------------------------------------------------
 // A job is { id, name, url, code, enabled, blocks, interval, continuous,
-// singleInstance }: a name, a URL pattern, the code to run in matching tabs,
+// singleInstance, anchor }: a name, a URL pattern, the code to run in matching tabs,
 // its own on/off switch, any number of day/time blocks (see schedule.js), how
 // many whole minutes to wait between runs (1 = every minute), whether it runs
 // continuously, ignoring its blocks, and whether it runs on one computer only
-// (see lease.js). Jobs saved before the last three existed have none of them:
-// every minute, following their blocks, on every computer. Each job is its own sync item under
+// (see lease.js), and the page element its overlay sticks to, if any:
+// { selector, placement }, or null. Jobs saved before the last four existed
+// have none of them: every minute, following their blocks, on every computer,
+// with the overlay where it was dragged to. Each job is its own sync item under
 // `job:<id>`, because chrome.storage.sync allows at most 8 KB per item and the
 // code alone can be nearly that; `jobOrder` lists the ids in order. A tab
 // belongs to the first job, in that order, whose pattern matches it.
@@ -144,6 +148,7 @@ export function newJob(fields = {}) {
     interval: 1,
     continuous: false,
     singleInstance: false,
+    anchor: null,
     ...fields,
   };
 }
@@ -171,7 +176,23 @@ export function legacyJob(legacy = {}) {
     interval: 1,
     continuous: false,
     singleInstance: false,
+    anchor: null,
   };
+}
+
+// Where the overlay sits against its anchor element; indicator.js has the
+// matching CSS, and the options page a choice for each.
+export const ANCHOR_PLACEMENTS = Object.freeze([
+  'left', 'right', 'above', 'below', 'center', 'inside-top-right', 'inside-top-left', 'inside-bottom-right', 'inside-bottom-left',
+]);
+export const MAX_SELECTOR_LENGTH = 1000;
+
+/** True when `anchor` is null (none) or { selector, placement } with a placement we know. */
+export function validAnchor(anchor) {
+  if (anchor === null) return true;
+  return Boolean(anchor) && typeof anchor === 'object' && !Array.isArray(anchor)
+    && typeof anchor.selector === 'string' && anchor.selector.trim() !== '' && anchor.selector.length <= MAX_SELECTOR_LENGTH
+    && ANCHOR_PLACEMENTS.includes(anchor.placement);
 }
 
 /** Why `job` can't be saved, or '' if it can. */
@@ -186,23 +207,24 @@ export function jobProblem(job) {
   if (!validInterval(job.interval)) return 'bad interval';
   if (typeof job.continuous !== 'boolean') return 'bad continuous switch';
   if (typeof job.singleInstance !== 'boolean') return 'bad one-computer switch';
+  if (!validAnchor(job.anchor)) return 'bad overlay anchor';
   if (jobBytes(job) > MAX_JOB_BYTES) return 'too long';
   return '';
 }
 
 /** Just a job's own fields, so nothing else gets stored with it. */
 function cleanJob(job) {
-  const { id, name, url, code, enabled, blocks, interval, continuous, singleInstance } = job;
+  const { id, name, url, code, enabled, blocks, interval, continuous, singleInstance, anchor } = job;
   return {
     id, name, url, code, enabled, blocks: blocks.map(({ days, start, stop }) => ({ days, start, stop })),
-    interval, continuous, singleInstance,
+    interval, continuous, singleInstance, anchor: anchor ? { selector: anchor.selector, placement: anchor.placement } : null,
   };
 }
 
 /** A job saved or exported before these settings: every minute, following its blocks, on every computer. */
 function withDefaults(job) {
   if (!job || typeof job !== 'object' || Array.isArray(job)) return job;
-  return { interval: 1, continuous: false, singleInstance: false, ...job };
+  return { interval: 1, continuous: false, singleInstance: false, anchor: null, ...job };
 }
 
 /** A job's name for showing: its own, or "Job n" by its place in the list. */

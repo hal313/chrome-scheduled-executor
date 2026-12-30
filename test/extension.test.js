@@ -60,3 +60,10 @@ test('the options page shows the version', () => {
   assert.match(html, /id="version"/);
   assert.match(script, /getManifest\(\)\.version/);
 });
+
+test('every script the service worker injects by file exists', () => {
+  const worker = fs.readFileSync(path.join(SRC, manifest.background.service_worker), 'utf8');
+  const files = [...worker.matchAll(/files:\s*\[([^\]]+)\]/g)].flatMap((m) => [...m[1].matchAll(/'([^']+)'/g)].map((f) => f[1]));
+  assert.ok(files.length > 0);
+  for (const file of files) assert.ok(fs.existsSync(path.join(SRC, file)), file);
+});

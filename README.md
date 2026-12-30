@@ -143,6 +143,7 @@ job; left to right by default:
 | Button                  | What it does                                                                 |
 |-------------------------|------------------------------------------------------------------------------|
 | ⚙ Extension options     | Opens the settings page.                                                     |
+| ⚓ Anchor               | Lets you pick an element of the page for the overlay to stick to (see "Anchoring the overlay" below). |
 | 📌 Pin                  | Pins the overlay open where it is, with its icons always showing. Click it again to let it close. |
 | ⤓ Sleep until the end of the day | Stops the job until midnight (local time), even inside its times. |
 | ☾ Sleep for 1 hour      | Stops the job for the next hour, even inside its times.                      |
@@ -159,10 +160,26 @@ normal schedule on its own.
 Overrides are per job, and sync like the settings, so they apply in every signed-in Chrome. To cancel one early, use
 **Back to schedule** in the overlay.
 
+**Anchoring the overlay.** A job's overlay can stick to an element of its pages, such as a toolbar,
+so it stays in the same place on the page whatever the window's size. Click the ⚓ icon on the overlay,
+then click the element (Esc cancels; Delete removes an anchor already set). Or, on the job's card under
+**Overlay position**, type a CSS selector and choose where the overlay goes: to the element's left or
+right, above or below it (centred along that side), over its middle, or inside one of its corners. The card says whether the element is found in
+the job's open tabs. The anchor is part of the job, so it syncs. The overlay follows the element as
+the page scrolls and changes, and while it's anchored it can't be dragged.
+
+The picker makes a selector from the element's id, or an attribute that names it (`data-testid`,
+`aria-label` and the like), or failing those a path such as `main > div:nth-of-type(2)`. Ids and
+values that look machine-made are skipped, since they tend to change; even so, a site that reshuffles
+its page can break a selector. Where the element isn't found, the overlay goes where it was dragged
+to, or the bottom-right corner, and comes back to the element if it appears later.
+
 **Arranging the overlay.** These work like the overlay in Google Calendar Enhancements:
 
 - **Move it**: drag the badge anywhere in the window (a press that moves less than a few pixels is
-  still a click). It stays inside the window, and tooltips open on the side with room.
+  still a click). It stays inside the window, and tooltips open on the side with room. The spot is
+  kept as a share of the window's width and height, so it moves in proportion when the window or
+  screen changes size. (Spots saved in pixels by older versions are converted the first time.)
 - **Pin it**: the pin icon keeps it open where it is, with its icons showing without hovering. It
   can still be dragged; click the pin again to let it close.
 - **Resize it**: Ctrl+scroll (⌘+scroll on a Mac) or a trackpad pinch over the badge, in steps of
@@ -270,6 +287,7 @@ it, unlike `eval`, which Manifest V3 doesn't allow in extensions.
 │   │   ├── match.js          URL-pattern matching, and which jobs match a tab (tested)
 │   │   ├── indicator.js      Tab-title prefix and corner overlay injected into matching tabs
 │   │   ├── lease.js          Which computer runs a one-computer-only job (tested)
+│   │   ├── anchor-picker.js  Picking the element the overlay sticks to (injected into the tab when needed)
 │   │   └── settings.js       Defaults, jobs and their storage, overlay order and size helpers, export/import (tested)
 │   ├── vendor/acorn/     acorn, a JavaScript parser (MIT), for the code box: copied from node_modules by `npm run vendor`
 │   └── options/          The settings and status page (also the toolbar pop-up)

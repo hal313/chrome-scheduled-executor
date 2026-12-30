@@ -7,7 +7,7 @@ import { endOfDay, nextChange, nextMinuteBoundary, describeSchedule, describeInt
 import { matchingJobs } from './match.js';
 import { activeLease, instanceLabel, latestRun, leaseKey, leaseStep } from './lease.js';
 import {
-  getSettings, saveJob, saveOverride, jobLabel, jobState, userScriptsAvailable, overlayOrder, hiddenOverlayIcons,
+  getSettings, saveJob, saveOverride, jobLabel, jobProblem, jobState, userScriptsAvailable, overlayOrder, hiddenOverlayIcons,
 } from './settings.js';
 import { setIndicator, TITLE_PREFIX } from './indicator.js';
 
@@ -221,12 +221,14 @@ function indicatorState(job, index, others, settings, me) {
     needsUserScripts: !userScriptsAvailable(),
     // Other jobs match this page too, but only this one is used here: a yellow dot.
     alsoMatching: others.map((j) => jobLabel(j, settings.jobs.indexOf(j))),
+    // The page element the overlay sticks to, if any.
+    anchor: job.anchor || null,
   };
 }
 
 const NOTHING = {
   prefix: TITLE_PREFIX, title: false, overlay: null, jobId: null, overridden: false, overrideMode: null, overrideAction: null,
-  enabled: false, label: '', order: overlayOrder(), hiddenIcons: [], needsUserScripts: false, alsoMatching: [],
+  enabled: false, label: '', order: overlayOrder(), hiddenIcons: [], needsUserScripts: false, alsoMatching: [], anchor: null,
 };
 
 async function applyIndicator(tabId, state) {
@@ -421,7 +423,7 @@ chrome.runtime.onStartup.addListener(async () => {
 
 // The settings page asks here: an already-open page doesn't notice when
 // "Allow User Scripts" is switched on, but the service worker does.
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg) return;
   if (msg.type === 'getInstance') {
     getInstance().then(sendResponse);
@@ -436,9 +438,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === 'setOverride') setOverride(msg.jobId, msg.mode, msg.span).then(() => sendResponse(true));
   if (msg.type === 'setSchedule') setSchedule(msg.jobId, msg.enabled).then(() => sendResponse(true));
   if (msg.type === 'runNow') runNow(msg.jobId).then(() => sendResponse(true));
+  if (msg.type === 'pickAnchor' && sender.tab) pickAnchor(sender.tab.id, msg.jobId);
+  if (msg.type === 'setAnchor') setAnchor(msg.jobId, msg.anchor).then(() => sendResponse(true));
   if (msg.type === 'openOptions') chrome.runtime.openOptionsPage();
   // Keep the channel open for the async reply.
-  return msg.type === 'setOverride' || msg.type === 'setSchedule' || msg.type === 'runNow';
+  return msg.type === 'setOverride' || msg.type === 'setSchedule' || msg.type === 'runNow' || msg.type === 'setAnchor';
 });
 
 /**
@@ -458,6 +462,34 @@ async function setOverride(jobId, mode, span = 'hour') {
   }
   // Execute right away when switched on, instead of waiting for the next minute.
   if (mode === 'on') await onTick(jobId);
+}
+
+/**
+ * The overlay's anchor icon: lets you pick an element in the tab (see
+ * anchor-picker.js), which then sends setAnchor.
+ */
+async function pickAnchor(tabId, jobId) {
+  const job = (await getSettings()).jobs.find((j) => j.id === jobId);
+  if (!job) return;
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['scripts/anchor-picker.js'] });
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (id, placement, anchored) => globalThis.__scheduledExecutorPicker.start(id, placement, anchored),
+      args: [jobId, job.anchor?.placement ?? null, Boolean(job.anchor)],
+    });
+  } catch (e) {
+    console.error('[executor] anchor picker', e);
+  }
+}
+
+/** Saves the element a job's overlay sticks to ({ selector, placement }), or null for none. */
+async function setAnchor(jobId, anchor) {
+  const job = (await getSettings()).jobs.find((j) => j.id === jobId);
+  if (!job) return;
+  const next = { ...job, anchor: anchor ? { selector: String(anchor.selector), placement: anchor.placement } : null };
+  if (jobProblem(next)) return;
+  await saveJob(next);
 }
 
 /**

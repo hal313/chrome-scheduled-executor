@@ -141,19 +141,15 @@
     <!-- Indicators -->
     <section class="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-        <h2 class="font-semibold text-slate-900 dark:text-white">Indicators on matching tabs</h2>
+        <h2 class="font-semibold text-slate-900 dark:text-white">Tab title</h2>
         <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Show which tabs the executor is working in.
+          Mark the tabs a job is executing in.
         </p>
       </div>
       <div class="divide-y divide-slate-100 dark:divide-slate-800">
         <label class="flex cursor-pointer items-center justify-between gap-4 px-5 py-3">
           <span>Show &#x23F1; in the tab title while executing</span>
           <input type="checkbox" role="switch" id="showTitleIndicator" class="switch">
-        </label>
-        <label class="flex cursor-pointer items-center justify-between gap-4 px-5 py-3">
-          <span>Show the overlay in the page corner</span>
-          <input type="checkbox" role="switch" id="showOverlay" class="switch">
         </label>
       </div>
     </section>
@@ -167,6 +163,11 @@
         </p>
       </div>
       <div class="divide-y divide-slate-100 dark:divide-slate-800">
+        <label class="flex cursor-pointer items-center justify-between gap-4 px-5 py-3">
+          <span><span class="font-medium">Hide the overlay</span>
+            <span class="block text-sm text-slate-500 dark:text-slate-400">Jobs keep running, and the &#x23F1; in the tab title still shows if it's on.</span></span>
+          <input type="checkbox" role="switch" id="hideOverlay" class="switch">
+        </label>
         <div class="space-y-3 px-5 py-4">
           <p class="text-sm text-slate-500 dark:text-slate-400">The icons, left to right; the state icon always stays at the right-hand end. Drag them, or use the arrows, to change the order. An icon that's switched off isn't shown.</p>
           <ol id="overlayOrder" class="space-y-2">

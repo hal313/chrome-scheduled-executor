@@ -15,6 +15,7 @@ All notable changes to Scheduled Executor. Versions match `src/manifest.json`.
 - Each job is its own sync item, so each job's code can be up to about 8 KB.
 - Exports include every job (format version 2). Importing a file with jobs replaces your jobs; a file from 1.10 or earlier becomes one job.
 - The Schedule, Pages and code, and Status cards on the settings page are replaced by the Jobs card.
+- The overlay's on/off switch is now **Hide the overlay**, at the top of the **Overlay** card on the settings page, as in Google Calendar Enhancements. The **Indicators on matching tabs** card is now **Tab title**, with just the ⏱ switch.
 
 ## [1.10.1] - 2026-12-30
 

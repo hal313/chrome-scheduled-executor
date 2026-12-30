@@ -29,8 +29,8 @@ valid (such as an invalid URL pattern) isn't saved, and the hint under it says w
 |-------------------|--------------------------------------------------------------------------|
 | Executing enabled | Master switch: while it's off, no job runs on its schedule. **Run for 1 hour** on a tab's overlay still works. |
 | Jobs              | The jobs, in order. See below. **Add job** adds one (weekdays 08:00–17:00, with no code yet). |
-| Indicators        | Turn the tab-title ⏱ and the page overlay on or off (both on by default). See below. |
-| Overlay           | The overlay's icons (their order, and which show), its position and its size. See below. |
+| Tab title         | Turn the tab-title ⏱ on or off (on by default). See below. |
+| Overlay           | **Hide the overlay**, the overlay's icons (their order, and which show), its position and its size. See below. |
 | Back up and restore | **Export settings** saves every setting and every job, including its code, to a JSON file; **Import settings…** loads one. Importing replaces your jobs with the file's, and the other settings in the file; settings not in it are kept. Unknown or invalid ones are skipped and listed. The overlay's position and size, and a sleep or run in progress, aren't included. An export from 1.10 or earlier becomes one job. |
 
 ### Jobs
@@ -82,9 +82,10 @@ all of them: an older copy doesn't know about jobs.
 
 ## Indicators
 
-Tabs that belong to a job (see "When several jobs match a tab" above) can show two indicators. Each has its own checkbox under
-**Indicators on matching tabs** on the settings page; both are on by default and sync like the other
-settings.
+Tabs that belong to a job (see "When several jobs match a tab" above) can show two indicators. Both
+are on by default and sync like the other settings: the ⏱ has its own switch under **Tab title** on the
+settings page, and the overlay has **Hide the overlay** at the top of the **Overlay** card (as in Google
+Calendar Enhancements). Hiding the overlay doesn't stop any job.
 
 **Tab title.** While the tab's job is executing (on and inside its times, or turned on for 1 hour), the tab title starts with ⏱.
 It's re-added if the page changes its own title (for example unread counts), and removed when

@@ -16,6 +16,7 @@ All notable changes to Scheduled Executor. Versions match `src/manifest.json`.
   - **Resize it**: Ctrl+scroll (⌘+scroll on a Mac) or a pinch over the badge, from 70% to 200% in steps of 10%. Kept per computer.
 - An **Overlay** card on the settings page: drag the icons (or use the arrows) to change their order, and switch off the ones you don't want (the gear always shows; switching off the pin also unpins the overlay). It also has **Reset position** and a **Size** stepper.
 - Tests for the overlay order and size settings, and checks that the overlay, the settings and the settings page list the same icons and storage keys.
+- A **red dot** on the overlay's badge while "Allow User Scripts" is off for the extension, so the code can't run. The state icon's tooltip says how to turn it on; the dot goes away within a minute of switching it on, or straight away when the settings page is open.
 
 ### Changed
 - **The extension now lives in the `src` folder**, laid out like Google Calendar Enhancements: `src/manifest.json`, `src/scripts/`, `src/options/` and `src/images/`, with the build scripts in `ext/scripts/`. If you load it unpacked, remove it from `chrome://extensions` and **Load unpacked** the `src` folder instead of the repository's. The extension ID doesn't change, so settings are kept.

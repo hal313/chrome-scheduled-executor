@@ -123,12 +123,14 @@ function indicatorState(settings) {
     label,
     order: overlayOrder(settings.overlayOrder),
     hiddenIcons: hiddenOverlayIcons(settings),
+    // "Allow User Scripts" is off, so nothing can run: a red dot on the badge.
+    needsUserScripts: !userScriptsAvailable(),
   };
 }
 
 const NOTHING = {
   prefix: TITLE_PREFIX, title: false, overlay: null, overridden: false, overrideMode: null, overrideAction: null, enabled: false, label: '',
-  order: overlayOrder(), hiddenIcons: [],
+  order: overlayOrder(), hiddenIcons: [], needsUserScripts: false,
 };
 
 async function applyIndicator(tabId, state) {
@@ -256,7 +258,12 @@ chrome.runtime.onStartup.addListener(async () => {
 // "Allow User Scripts" is switched on, but the service worker does.
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!msg) return;
-  if (msg.type === 'userScriptsAvailable') sendResponse(userScriptsAvailable());
+  if (msg.type === 'userScriptsAvailable') {
+    sendResponse(userScriptsAvailable());
+    // The switch may have just changed: update the overlays' red dot now
+    // rather than at the next minute's tick.
+    refreshIndicators();
+  }
   if (msg.type === 'setOverride') setOverride(msg.mode, msg.span).then(() => sendResponse(true));
   if (msg.type === 'setSchedule') setSchedule(msg.enabled).then(() => sendResponse(true));
   if (msg.type === 'openOptions') chrome.runtime.openOptionsPage();

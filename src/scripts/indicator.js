@@ -32,6 +32,7 @@ export const TITLE_PREFIX = '⏱ '; // "⏱ "
  *   lastRun?: { ok: boolean, summary: string, at: number },
  *   order: string[],                                  // the icons' data-action names, left to right
  *   hiddenIcons: string[],                            // icons switched off on the options page
+ *   needsUserScripts?: boolean,                       // "Allow User Scripts" is off
  * }} state
  */
 export function setIndicator(state) {
@@ -164,6 +165,11 @@ export function setIndicator(state) {
           content: ''; position: absolute; top: -2px; right: -2px; width: 7px; height: 7px;
           border-radius: 50%; background: #d4a72c; border: 1px solid #fff;
         }
+        /* "Allow User Scripts" is off, so the code can't run: red dot on the badge. */
+        .needs-scripts::before {
+          content: ''; position: absolute; top: -2px; left: -2px; width: 7px; height: 7px;
+          border-radius: 50%; background: #cf222e; border: 1px solid #fff;
+        }
       </style>
       <div class="wrap">
         <div class="badge" role="status">
@@ -230,6 +236,7 @@ export function setIndicator(state) {
   badge.className = `badge ${state.overlay}`;
   badge.classList.toggle('err', failed);
   badge.classList.toggle('overridden', Boolean(state.overridden));
+  badge.classList.toggle('needs-scripts', Boolean(state.needsUserScripts));
   badge.dataset.state = state.overlay;
   root.querySelector('.icon').textContent = ICONS[state.overlay];
 
@@ -237,7 +244,10 @@ export function setIndicator(state) {
   // with how to move and resize the badge.
   const mod = /Mac/i.test(navigator.platform) ? '⌘' : 'Ctrl';
   const help = `Drag to move. ${mod}+scroll (or pinch) to resize.`;
-  root.querySelector('.clip').title = [state.label, lastText, help].filter(Boolean).join('\n');
+  const scripts = state.needsUserScripts
+    ? 'Can\'t run: turn on "Allow User Scripts" for Scheduled Executor in chrome://extensions (Details).'
+    : '';
+  root.querySelector('.clip').title = [scripts, state.label, lastText, help].filter(Boolean).join('\n');
 
   // Mark the button matching what's in effect: an override, or else the schedule switch.
   const current = state.overrideAction ?? (state.enabled ? 'enable' : 'disable');

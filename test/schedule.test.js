@@ -161,3 +161,39 @@ test('describing days and blocks', () => {
   assert.equal(describeBlocks([]), 'no times set');
   assert.equal(describeBlocks([weekdays, { days: [6], start: '10:00', stop: '12:00' }]), 'Mon–Fri 08:00–17:00; Sat 10:00–12:00');
 });
+
+// ---- Intervals ----
+
+import { isDue, validInterval, describeInterval } from '../src/scripts/schedule.js';
+
+test('isDue: never run, or the interval (less half a minute) has passed', () => {
+  const t = 1_000_000_000;
+  assert.equal(isDue(undefined, 5, t), true);
+  assert.equal(isDue(t - 4 * 60000, 5, t), false);
+  assert.equal(isDue(t - 4.5 * 60000, 5, t), true); // an alarm firing a little early still counts
+  assert.equal(isDue(t - 60000, 1, t), true);
+  assert.equal(isDue(t - 59000, 1, t), true);
+  assert.equal(isDue(t - 20000, 1, t), false);
+  assert.equal(isDue(t + 60000, 5, t), true); // a clock that went back
+  assert.equal(isDue(t - 60000, 'bad', t), true); // treated as every minute
+});
+
+test('intervals: whole minutes from 1 to a day, and as text', () => {
+  assert.ok(validInterval(1) && validInterval(1440));
+  assert.ok(!validInterval(0) && !validInterval(2.5) && !validInterval(1441) && !validInterval('5'));
+  assert.equal(describeInterval(1), 'every minute');
+  assert.equal(describeInterval(10), 'every 10 minutes');
+});
+
+// ---- Running continuously ----
+
+import { scheduleBlocks, describeSchedule } from '../src/scripts/schedule.js';
+
+test('running continuously: scheduled all the time, whatever the blocks', () => {
+  const blocks = [{ days: [1], start: '08:00', stop: '09:00' }];
+  assert.equal(scheduleBlocks({ continuous: false, blocks }), blocks);
+  assert.equal(isScheduled(day(SAT, 3), scheduleBlocks({ continuous: true, blocks })), true);
+  assert.equal(nextChange(day(SAT, 3), scheduleBlocks({ continuous: true, blocks: [] })), null);
+  assert.equal(describeSchedule({ continuous: true, blocks }), 'all the time');
+  assert.equal(describeSchedule({ continuous: false, blocks }), 'Mon 08:00–09:00');
+});

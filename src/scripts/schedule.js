@@ -126,6 +126,47 @@ export function describeBlocks(blocks) {
   return parts.length ? parts.join('; ') : 'no times set';
 }
 
+// ---- Running continuously ---------------------------------------------------------
+// A job set to run continuously ignores its blocks (they're kept, for when it's
+// switched back) and is scheduled all the time.
+
+const ALWAYS = Object.freeze([Object.freeze({ days: ALL_DAYS, start: '00:00', stop: '00:00' })]);
+
+/** The blocks a job actually follows: its own, or all the time if it runs continuously. */
+export function scheduleBlocks(job) {
+  return job.continuous ? ALWAYS : job.blocks;
+}
+
+/** A job's schedule as text: "all the time", or its blocks. */
+export function describeSchedule(job) {
+  return job.continuous ? 'all the time' : describeBlocks(job.blocks);
+}
+
+// ---- Intervals -------------------------------------------------------------------
+// A job runs every `interval` whole minutes while it's executing (1 = every minute).
+
+export const MAX_INTERVAL = 1440; // a day
+
+/** True when `n` is an allowed interval: whole minutes, 1 to a day. */
+export function validInterval(n) {
+  return Number.isInteger(n) && n >= 1 && n <= MAX_INTERVAL;
+}
+
+/** "every minute", "every 5 minutes". */
+export function describeInterval(n) {
+  return n === 1 ? 'every minute' : `every ${n} minutes`;
+}
+
+/**
+ * Is a job that last ran at `lastRunMs` (or never) due again at `nowMs`, if it
+ * runs every `interval` minutes? The alarm can fire a few seconds early or
+ * late, so half a minute short of the interval counts.
+ */
+export function isDue(lastRunMs, interval, nowMs) {
+  if (typeof lastRunMs !== 'number' || lastRunMs > nowMs) return true;
+  return nowMs - lastRunMs >= (validInterval(interval) ? interval : 1) * 60000 - 30000;
+}
+
 // ---------------------------------------------------------------------------------
 
 /**

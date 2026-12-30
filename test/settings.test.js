@@ -16,7 +16,7 @@ test('overlay order: the default when nothing is saved', () => {
 });
 
 test('overlay order: a saved order is kept', () => {
-  const saved = ['disable', 'enable', 'resume', 'on', 'off', 'sleep-day', 'pin', 'options'];
+  const saved = ['disable', 'enable', 'resume', 'run-now', 'on', 'off', 'sleep-day', 'pin', 'options'];
   assert.deepEqual(overlayOrder(saved), saved);
 });
 
@@ -26,9 +26,9 @@ test('overlay order: unknown and repeated icons are dropped', () => {
 });
 
 test('overlay order: a missing icon goes back after the one it follows by default', () => {
-  // An order saved before the pin existed.
+  // An order saved before the pin and Run now existed.
   assert.deepEqual(overlayOrder(['off', 'options', 'sleep-day', 'on', 'resume', 'enable', 'disable']),
-    ['off', 'options', 'pin', 'sleep-day', 'on', 'resume', 'enable', 'disable']);
+    ['off', 'options', 'pin', 'sleep-day', 'on', 'run-now', 'resume', 'enable', 'disable']);
   // A missing first item goes first.
   assert.deepEqual(fullOrder(['b', 'c'], ['a', 'b', 'c']), ['a', 'b', 'c']);
 });
@@ -84,7 +84,7 @@ import {
 
 const job = (fields = {}) => ({
   id: 'j1', name: 'Teams', url: 'teams', code: 'return 1', enabled: true,
-  blocks: [{ days: [1, 2, 3, 4, 5], start: '08:00', stop: '17:00' }], ...fields,
+  blocks: [{ days: [1, 2, 3, 4, 5], start: '08:00', stop: '17:00' }], interval: 1, continuous: false, ...fields,
 });
 
 test('jobProblem: a good job, and what makes one bad', () => {
@@ -98,6 +98,10 @@ test('jobProblem: a good job, and what makes one bad', () => {
   assert.equal(jobProblem(job({ enabled: 'yes' })), 'bad on/off switch');
   assert.equal(jobProblem(job({ blocks: [{ days: [], start: '08:00', stop: '09:00' }] })), 'bad times');
   assert.equal(jobProblem(job({ code: 'x'.repeat(MAX_JOB_BYTES) })), 'too long');
+  assert.equal(jobProblem(job({ interval: 15 })), '');
+  for (const interval of [0, 1.5, '5', 1441, undefined]) assert.equal(jobProblem(job({ interval })), 'bad interval', String(interval));
+  assert.equal(jobProblem(job({ continuous: true })), '');
+  assert.equal(jobProblem(job({ continuous: 'yes' })), 'bad continuous switch');
 });
 
 test('jobBytes counts the sync key and the JSON, so escaped code counts double', () => {
@@ -133,6 +137,12 @@ test('jobState: the job\'s switch, the master switch and the job\'s override', (
   const overrides = { j1: { mode: 'off', until: monday9.getTime() + 1000 } };
   assert.equal(jobState(job(), { enabled: true, overrides }, monday9).mode, 'disabled');
   assert.equal(jobState(job({ id: 'j2' }), { enabled: true, overrides }, monday9).mode, 'executing');
+  // Running continuously ignores the times, but not the switches.
+  const sunday3am = new Date(2026, 0, 18, 3, 0);
+  assert.equal(jobState(job(), { enabled: true, overrides: {} }, sunday3am).mode, 'waiting');
+  assert.equal(jobState(job({ continuous: true }), { enabled: true, overrides: {} }, sunday3am).mode, 'executing');
+  assert.equal(jobState(job({ continuous: true, blocks: [] }), { enabled: true, overrides: {} }, sunday3am).mode, 'executing');
+  assert.equal(jobState(job({ continuous: true, enabled: false }), { enabled: true, overrides: {} }, sunday3am).mode, 'disabled');
 });
 
 /** A fake chrome.storage.sync, as a plain object. */
@@ -185,6 +195,16 @@ test('getSettings: jobs in order, with jobs missing from the order last', async 
   fakeSync({ [JOB_ORDER_KEY]: ['b', 'gone', 'a'], 'job:a': job({ id: 'a' }), 'job:b': job({ id: 'b' }), 'job:c': job({ id: 'c' }),
     'job:bad': { id: 'bad' } });
   assert.deepEqual((await getSettings()).jobs.map((j) => j.id), ['b', 'a', 'c']);
+});
+
+test('getSettings and import: a job from before intervals runs every minute, following its times', async () => {
+  const { interval, continuous, ...old } = job();
+  assert.equal(interval, 1);
+  assert.equal(continuous, false);
+  fakeSync({ [JOB_ORDER_KEY]: ['j1'], 'job:j1': { ...old } });
+  assert.deepEqual((await getSettings()).jobs[0], job());
+  assert.deepEqual(settingsImport({ format: EXPORT_FORMAT, settings: { jobs: [old] } }).settings.jobs[0], job());
+  assert.deepEqual(settingsImport({ format: EXPORT_FORMAT, settings: { jobs: [job({ interval: 0 })] } }).ignored, ['jobs[0]']);
 });
 
 test('saveJob, saveJobs and saveOverride', async () => {

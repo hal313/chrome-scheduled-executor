@@ -200,6 +200,9 @@ export function setIndicator(state) {
             <button type="button" class="op" data-action="on" data-tip="Run for 1 hour" aria-label="Run for 1 hour" aria-pressed="false">
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5v11L13 8Z"/></svg>
             </button>
+            <button type="button" class="op" data-action="run-now" data-tip="Run now" aria-label="Run now">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.25 1.75 3.75 9h4l-1 5.25L12.25 7h-4Z"/></svg>
+            </button>
             <button type="button" class="op" data-action="resume" data-tip="Back to schedule" aria-label="Back to schedule" aria-disabled="true">
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.75 8A5.25 5.25 0 1 0 4.3 4.3M2.25 1.75v3.5h3.5"/></svg>
             </button>
@@ -224,6 +227,7 @@ export function setIndicator(state) {
       if (action === 'pin') ctx.ui?.togglePin();
       else if (action === 'resume') chrome.runtime.sendMessage({ type: 'setOverride', jobId, mode: null });
       else if (action === 'options') chrome.runtime.sendMessage({ type: 'openOptions' });
+      else if (action === 'run-now') chrome.runtime.sendMessage({ type: 'runNow', jobId });
       else if (action === 'on' || action === 'off') chrome.runtime.sendMessage({ type: 'setOverride', jobId, mode: action });
       else if (action === 'sleep-day') chrome.runtime.sendMessage({ type: 'setOverride', jobId, mode: 'off', span: 'day' });
       else chrome.runtime.sendMessage({ type: 'setSchedule', jobId, enabled: action === 'enable' });

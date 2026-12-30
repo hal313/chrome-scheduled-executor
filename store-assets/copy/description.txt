@@ -1,10 +1,11 @@
-Run your own JavaScript in the pages you choose, every minute, only on the days and hours you choose. Keep a dashboard awake, refresh a feed, count unread messages, or nudge a page that goes idle, without leaving a script running all day.
+Run your own JavaScript in the pages you choose, every minute or every few minutes, only on the days and hours you choose. Keep a dashboard awake, refresh a feed, count unread messages, or nudge a page that goes idle, without leaving a script running all day.
 
 YOUR CODE, ON A SCHEDULE
 • Set up several jobs, each with a name, the pages it runs in, its code and its own on/off switch.
 • Each job's code runs in its tabs like code typed into that page's DevTools console, with await available.
-• Whatever it returns shows as the job's last execution; if it throws, the error shows in red.
-• Give each job any number of times: the days of the week, and a start and stop time. Overnight times work too, and equal times mean all day.
+• Whatever it returns shows as the job's last execution; if it throws, the error shows in red. Each job keeps a history of its last ten runs, tab by tab.
+• Run a job now to try a change straight away, from its settings or from the badge.
+• Choose how often each job runs, from every minute to once a day, and give it any number of times: the days of the week, and a start and stop time. Overnight times work too, and equal times mean all day.
 
 ONLY IN THE TABS YOU PICK
 • A regular expression chooses each job's tabs, matched against each tab's address.

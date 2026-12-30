@@ -1,4 +1,4 @@
-import { parseTime, describeBlocks, nextChange, DAY_ORDER, DAY_NAMES, WEEKDAYS } from '../scripts/schedule.js';
+import { parseTime, describeSchedule, describeInterval, scheduleBlocks, nextChange, validInterval, MAX_INTERVAL, DAY_ORDER, DAY_NAMES, WEEKDAYS } from '../scripts/schedule.js';
 import { compilePattern, urlMatches, matchingJobs } from '../scripts/match.js';
 import {
   getSettings, saveSettings, saveJob, saveJobs, saveJobOrder, jobState, jobLabel, jobProblem, jobBytes, newJob,
@@ -69,6 +69,7 @@ async function save(partial) {
 
 let settings = null;   // the latest settings, with `jobs`
 let jobStatus = {};    // last execution per job id, from chrome.storage.local
+let jobHistory = {};   // the last few executions per job id, newest first
 let openTabs = [];     // for the match counts and the overlap warnings
 const expanded = new Set(); // ids of the cards showing their details
 
@@ -146,7 +147,7 @@ function describeState(job, now = new Date()) {
   if (mode === 'disabled') {
     return { on: false, text: 'Off', detail: job.enabled ? 'Executing enabled is off' : '' };
   }
-  const change = nextChange(now, job.blocks);
+  const change = nextChange(now, scheduleBlocks(job));
   if (mode === 'executing') return { on: true, text: 'Executing now', detail: change ? `until ${when(change, now)}` : '' };
   return { on: false, text: 'Waiting', detail: change ? `next executes ${when(change, now)}` : 'no times set' };
 }
@@ -201,6 +202,16 @@ function renderUrlHints(card, index, pattern) {
   dot.title = warning ? 'Several jobs match some of the same tabs' : '';
 }
 
+/** "minute" or "minutes" after the box, and a red hint for a value that won't save. */
+function renderIntervalHint(card, value) {
+  const n = Number(value);
+  card.querySelector('[data-interval-unit]').textContent = n === 1 ? 'minute' : 'minutes';
+  card.querySelector('[data-interval-step="-1"]').disabled = Number.isFinite(n) && n <= 1;
+  card.querySelector('[data-interval-step="1"]').disabled = Number.isFinite(n) && n >= MAX_INTERVAL;
+  setHint(card.querySelector('[data-hint="interval"]'), validInterval(n) ? ''
+    : `Whole minutes, from 1 to ${MAX_INTERVAL} (a day).`, true);
+}
+
 function renderCodeHint(card, code) {
   const job = jobById(card.dataset.job);
   const hint = card.querySelector('[data-hint="code"]');
@@ -231,7 +242,7 @@ function renderJob(card, { rebuildBlocks = false } = {}) {
   const name = q('[data-field="name"]');
   q('[data-title]').textContent = focused(name) && name.value.trim() ? name.value.trim() : jobLabel(job, index);
   const state = describeState(job);
-  q('[data-summary]').textContent = `${state.text} · ${describeBlocks(job.blocks)}`;
+  q('[data-summary]').textContent = `${state.text} · ${describeInterval(job.interval)}, ${describeSchedule(job)}`;
 
   q('[data-field="enabled"]').checked = job.enabled;
   if (!focused(name)) name.value = job.name;
@@ -240,6 +251,10 @@ function renderJob(card, { rebuildBlocks = false } = {}) {
   if (!focused(url)) url.value = job.url;
   const code = q('[data-field="code"]');
   if (!focused(code)) code.value = job.code;
+  const interval = q('[data-field="interval"]');
+  if (!focused(interval)) interval.value = String(job.interval);
+  interval.setAttribute('aria-label', 'Minutes between runs');
+  renderIntervalHint(card, interval.value);
 
   // Rebuild the time blocks only when they changed and nothing in them has focus.
   const list = q('[data-blocks]');
@@ -248,14 +263,19 @@ function renderJob(card, { rebuildBlocks = false } = {}) {
     list.replaceChildren(...job.blocks.map(createBlock));
     list.dataset.blocks = want;
   }
-  setHint(q('[data-hint="blocks"]'), job.blocks.length ? ''
-    : 'No times set: this job only runs while "Run for 1 hour" is on in its overlay.');
+  // Running continuously: the times are kept but greyed out and ignored.
+  q('[data-field="continuous"]').checked = job.continuous;
+  q('[data-blocks-set]').disabled = job.continuous;
+  q('[data-interval-tail]').textContent = job.continuous ? 'all the time.' : 'inside any of these times:';
+  setHint(q('[data-hint="blocks"]'), job.continuous ? 'Runs continuously, so these times are ignored.'
+    : job.blocks.length ? '' : 'No times set: this job only runs while "Run for 1 hour" is on in its overlay.');
 
   renderUrlHints(card, index, url.value);
   renderCodeHint(card, code.value);
 
   q('[data-state]').innerHTML = `<span class="${state.on ? ON_CLASS : OFF_CLASS}">${state.text}</span>`;
   if (state.detail) q('[data-state]').append(` (${state.detail})`);
+  renderHistory(card, jobHistory[job.id] || []);
   const last = jobStatus[job.id];
   const lastEl = q('[data-last]');
   if (last) {
@@ -265,6 +285,35 @@ function renderJob(card, { rebuildBlocks = false } = {}) {
     lastEl.textContent = 'No executions yet.';
     setHintError(lastEl, false);
   }
+}
+
+/** A job's execution history: each run, then each tab's result. Built as text, since results come from pages. */
+function renderHistory(card, history) {
+  const box = card.querySelector('[data-history-box]');
+  box.hidden = history.length === 0;
+  card.querySelector('[data-history-count]').textContent = `History: the last ${history.length === 1 ? 'execution' : `${history.length} executions`}`;
+  const list = card.querySelector('[data-history]');
+  const key = JSON.stringify(history.map((h) => h.at));
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.replaceChildren(...history.map((run) => {
+    const li = document.createElement('li');
+    const head = document.createElement('p');
+    head.className = run.ok ? 'text-slate-700 dark:text-slate-300' : 'text-red-600 dark:text-red-400';
+    const failed = run.tabs.filter((t) => !t.ok).length;
+    head.textContent = `${new Date(run.at).toLocaleString()}${run.manual ? ' (run now)' : ''}: ${run.tabs.length} tab(s)${failed ? `, ${failed} failed` : ''}`;
+    const tabs = document.createElement('ul');
+    tabs.className = 'mt-1 space-y-0.5 border-l border-slate-200 pl-3 dark:border-slate-700';
+    for (const t of run.tabs) {
+      const row = document.createElement('li');
+      row.className = `break-words ${t.ok ? 'text-slate-500 dark:text-slate-400' : 'text-red-600 dark:text-red-400'}`;
+      row.title = t.url;
+      row.textContent = `${t.ok ? '✓' : '✗'} ${t.title || t.url}: ${t.summary}`;
+      tabs.append(row);
+    }
+    li.append(head, tabs);
+    return li;
+  }));
 }
 
 /** Matches the cards to the jobs: adds, removes and reorders them, then fills each in. */
@@ -293,7 +342,7 @@ async function loadSettings() {
 }
 
 async function loadStatus() {
-  ({ jobStatus = {} } = await chrome.storage.local.get('jobStatus'));
+  ({ jobStatus = {}, jobHistory = {} } = await chrome.storage.local.get(['jobStatus', 'jobHistory']));
   openTabs = await chrome.tabs.query({});
   if (settings) renderJobs();
 }
@@ -349,13 +398,32 @@ function initJobs() {
       const field = cardFor(copy.id).querySelector('[data-field="name"]');
       field.focus();
       field.select();
+    } else if (el.matches('[data-run-now]')) {
+      // The service worker runs it; its result arrives as a storage change.
+      el.disabled = true;
+      el.textContent = 'Running…';
+      try {
+        await chrome.runtime.sendMessage({ type: 'runNow', jobId: id });
+      } finally {
+        el.disabled = false;
+        el.textContent = 'Run now';
+      }
+    } else if (el.matches('[data-clear-history]')) {
+      delete jobHistory[id];
+      await chrome.storage.local.set({ jobHistory });
+    } else if (el.matches('[data-interval-step]')) {
+      // − and + go one minute down or up, from what's saved, within 1 to a day.
+      const n = Math.min(MAX_INTERVAL, Math.max(1, job.interval + Number(el.dataset.intervalStep)));
+      if (n !== job.interval) await updateJob(id, { interval: n });
+      if (el.disabled) cardFor(id).querySelector('[data-interval-step]:not(:disabled)')?.focus();
     } else if (el.matches('[data-delete]')) {
       if (!confirm(`Delete the job ${quoted(job)}? This can't be undone, unless you've exported your settings.`)) return;
       settings.jobs = settings.jobs.filter((j) => j.id !== id);
       expanded.delete(id);
       await saveJobs(settings.jobs);
       delete jobStatus[id];
-      await chrome.storage.local.set({ jobStatus });
+      delete jobHistory[id];
+      await chrome.storage.local.set({ jobStatus, jobHistory });
       flash('Job deleted');
       renderJobs();
     } else if (el.matches('[data-add-block]')) {
@@ -388,6 +456,7 @@ function initJobs() {
     const field = e.target.dataset.field;
     if (field === 'url') renderUrlHints(card, index, e.target.value);
     else if (field === 'code') renderCodeHint(card, e.target.value);
+    else if (field === 'interval') renderIntervalHint(card, e.target.value);
     else if (field === 'name') card.querySelector('[data-title]').textContent = e.target.value.trim() || jobLabel(settings.jobs[index], index);
     else if (e.target.dataset.time) {
       const li = e.target.closest('[data-block]');
@@ -402,10 +471,14 @@ function initJobs() {
     const id = card.dataset.job;
     const field = e.target.dataset.field;
     if (field === 'enabled') await updateJob(id, { enabled: e.target.checked });
+    else if (field === 'continuous') await updateJob(id, { continuous: e.target.checked });
     else if (field === 'name') await updateJob(id, { name: e.target.value.trim() });
     else if (field === 'url') {
       const url = e.target.value.trim();
       if (compilePattern(url)) await updateJob(id, { url });
+    } else if (field === 'interval') {
+      const n = Number(e.target.value);
+      if (validInterval(n)) await updateJob(id, { interval: n });
     } else if (field === 'code') {
       await updateJob(id, { code: e.target.value }); // too long: not saved, and the hint says so
     } else if (e.target.dataset.time) {
@@ -667,8 +740,9 @@ async function init() {
   chrome.storage.onChanged.addListener((changes, area) => {
     // Saved here, or in another Chrome (same Google account) via sync.
     if (area === 'sync') loadSettings();
-    if (area === 'local' && changes.jobStatus) {
-      jobStatus = changes.jobStatus.newValue || {};
+    if (area === 'local' && (changes.jobStatus || changes.jobHistory)) {
+      if (changes.jobStatus) jobStatus = changes.jobStatus.newValue || {};
+      if (changes.jobHistory) jobHistory = changes.jobHistory.newValue || {};
       renderJobs();
     }
   });

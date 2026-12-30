@@ -3,7 +3,7 @@
 // every open tab that belongs to it. A tab belongs to the first job, in the
 // settings page's order, whose URL pattern matches it.
 
-import { endOfDay, nextChange, nextMinuteBoundary, describeBlocks, OVERRIDE_MS } from './schedule.js';
+import { endOfDay, nextChange, nextMinuteBoundary, describeSchedule, describeInterval, scheduleBlocks, isDue, OVERRIDE_MS } from './schedule.js';
 import { matchingJobs } from './match.js';
 import {
   getSettings, saveJob, saveOverride, jobLabel, jobState, userScriptsAvailable, overlayOrder, hiddenOverlayIcons,
@@ -78,6 +78,41 @@ function serially(fn) {
   return next;
 }
 
+/** When each job last ran its code (ms, by job id), for its interval. Kept per browser. */
+function recordLastRun(jobId) {
+  return serially(async () => {
+    const { jobLastRun = {} } = await chrome.storage.local.get('jobLastRun');
+    jobLastRun[jobId] = Date.now();
+    await chrome.storage.local.set({ jobLastRun });
+  });
+}
+
+// The last few executions of each job, newest first, with each tab's result:
+// { [jobId]: [{ at, ok, manual, tabs: [{ title, url, ok, summary }] }] }.
+// Shown on the settings page; kept per browser.
+const HISTORY_LENGTH = 10;
+const clip = (text, n) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
+
+function recordHistory(job, tabs, results, manual) {
+  return serially(async () => {
+    const { jobHistory = {} } = await chrome.storage.local.get('jobHistory');
+    const entry = {
+      at: Date.now(),
+      manual: Boolean(manual),
+      ok: results.every((r) => r.status === 'fulfilled'),
+      tabs: tabs.map((tab, i) => {
+        const r = results[i];
+        const summary = r.status === 'fulfilled'
+          ? (r.value === undefined ? 'ok' : String(r.value))
+          : String(r.reason?.message ?? r.reason);
+        return { title: clip(tab.title || '', 120), url: clip(tab.url || '', 300), ok: r.status === 'fulfilled', summary: clip(summary, 500) };
+      }),
+    };
+    jobHistory[job.id] = [entry, ...(jobHistory[job.id] || [])].slice(0, HISTORY_LENGTH);
+    await chrome.storage.local.set({ jobHistory });
+  });
+}
+
 /** The last execution of each job, by job id, shown on the settings page. Kept per browser. */
 function recordStatus(jobId, status) {
   return serially(async () => {
@@ -121,11 +156,11 @@ function indicatorState(job, index, others, settings) {
   } else if (mode === 'disabled') {
     label = settings.enabled ? `${name}: turned off` : `${name}: executing is turned off for every job`;
   } else {
-    const change = nextChange(now, job.blocks);
+    const change = nextChange(now, scheduleBlocks(job));
     label = mode === 'executing'
-      ? `${name}: executing every minute${change ? ` until ${when(change, now)}` : ''}`
+      ? `${name}: executing ${describeInterval(job.interval)}${change ? ` until ${when(change, now)}` : ''}`
       : `${name}: waiting${change ? `, next executes ${when(change, now)}` : ''}`;
-    label += `\nSchedule: ${describeBlocks(job.blocks)}`;
+    label += `\nSchedule: ${describeSchedule(job)}`;
   }
   return {
     prefix: TITLE_PREFIX,
@@ -215,7 +250,7 @@ function recordTabRuns(job, tabs, results) {
 }
 
 /** Runs one job in `tabs` (the open tabs that belong to it, asleep or not). */
-async function runJob(job, all) {
+async function runJob(job, all, manual = false) {
   const tabs = all.filter((tab) => !tab.discarded);
   if (tabs.length === 0) {
     const summary = all.length > 0
@@ -237,8 +272,11 @@ async function runJob(job, all) {
     return;
   }
 
+  // A skipped minute (above) doesn't count, so the job runs as soon as it can.
+  await recordLastRun(job.id);
   const results = await Promise.allSettled(tabs.map((tab) => execute(tab, job)));
   await recordTabRuns(job, tabs, results);
+  await recordHistory(job, tabs, results, manual);
 
   const failures = results.filter((r) => r.status === 'rejected');
   failures.forEach((f) => console.error(`[executor] ${job.name || job.id}: execute failed`, f.reason));
@@ -253,14 +291,35 @@ async function runJob(job, all) {
   });
 }
 
-/** Runs every job that's executing now (or only `onlyJobId`), each in the tabs that belong to it. */
+/**
+ * Runs every job that's executing now and due by its interval (or only
+ * `onlyJobId`, whatever its interval), each in the tabs that belong to it.
+ */
 async function runTick(settings, onlyJobId) {
   const now = new Date();
-  const due = settings.jobs.filter((job) => (onlyJobId === undefined || job.id === onlyJobId)
-    && jobState(job, settings, now).executing);
+  const { jobLastRun = {} } = await chrome.storage.local.get('jobLastRun');
+  const due = settings.jobs.filter((job) => (onlyJobId === undefined
+    ? isDue(jobLastRun[job.id], job.interval, now.getTime())
+    : job.id === onlyJobId) && jobState(job, settings, now).executing);
   if (due.length === 0) return;
   const tabs = await tabsWithJobs(settings.jobs);
   await Promise.all(due.map((job) => runJob(job, tabs.filter((t) => t.matches[0] === job).map((t) => t.tab))));
+}
+
+/**
+ * "Run now" on the settings page or a tab's overlay: runs the job in its tabs
+ * straight away, whatever its times, switches and interval.
+ */
+async function runNow(jobId) {
+  const settings = await getSettings();
+  const job = settings.jobs.find((j) => j.id === jobId);
+  if (!job) return;
+  try {
+    const tabs = await tabsWithJobs(settings.jobs);
+    await runJob(job, tabs.filter((t) => t.matches[0] === job).map((t) => t.tab), true);
+  } finally {
+    await refreshIndicators(settings);
+  }
 }
 
 async function onTick(onlyJobId) {
@@ -298,8 +357,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
   if (msg.type === 'setOverride') setOverride(msg.jobId, msg.mode, msg.span).then(() => sendResponse(true));
   if (msg.type === 'setSchedule') setSchedule(msg.jobId, msg.enabled).then(() => sendResponse(true));
+  if (msg.type === 'runNow') runNow(msg.jobId).then(() => sendResponse(true));
   if (msg.type === 'openOptions') chrome.runtime.openOptionsPage();
-  return msg.type === 'setOverride' || msg.type === 'setSchedule'; // keep the channel open for the async reply
+  // Keep the channel open for the async reply.
+  return msg.type === 'setOverride' || msg.type === 'setSchedule' || msg.type === 'runNow';
 });
 
 /**

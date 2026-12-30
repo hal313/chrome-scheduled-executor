@@ -2,7 +2,7 @@
 
 All notable changes to Scheduled Executor. Versions match `src/manifest.json`.
 
-## [Unreleased]
+## [1.10.1] - 2026-12-30
 
 ### Added
 - **Back up and restore** on the settings page: **Export settings** saves every setting, including the code, to a JSON file, and **Import settings…** loads one. Unknown or invalid settings in the file are skipped and listed.

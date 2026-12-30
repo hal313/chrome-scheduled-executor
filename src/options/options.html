@@ -153,8 +153,9 @@
             <label class="font-medium" data-for="code">Code to execute (JavaScript)</label>
             <!-- The code editor (code-editor.js): the highlighted code is drawn behind the textarea,
                  whose own text is transparent, and the line numbers in a gutter over its left padding.
-                 All three need the same font, line height, top padding and border to line up. -->
-            <div class="relative mt-1">
+                 All three need the same font, line height, top padding and border to line up.
+                 isolate keeps the gutter's z-index inside the editor, under the sticky header. -->
+            <div class="relative isolate mt-1">
               <pre data-code-highlight aria-hidden="true"
                 class="field pointer-events-none absolute inset-0 m-0 overflow-hidden pl-12 font-mono text-xs/5 whitespace-pre text-slate-800 [tab-size:2] dark:text-slate-200"></pre>
               <div data-code-lines aria-hidden="true"

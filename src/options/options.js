@@ -285,7 +285,8 @@ function renderJobs() {
 
 async function loadSettings() {
   settings = await getSettings();
-  for (const id of ['enabled', 'showTitleIndicator', 'showOverlay']) $(id).checked = settings[id];
+  for (const id of ['enabled', 'showTitleIndicator']) $(id).checked = settings[id];
+  $('hideOverlay').checked = !settings.showOverlay;
   for (const box of featureBoxes()) box.checked = settings[box.dataset.setting] !== false;
   overlayIcons.render(settings.overlayOrder);
   renderJobs();
@@ -631,9 +632,11 @@ async function init() {
   document.addEventListener('visibilitychange', renderUserScriptsBanner);
 
   // Save each switch as soon as it changes, like the Google Calendar Enhancements options page.
-  for (const id of ['enabled', 'showTitleIndicator', 'showOverlay']) {
+  for (const id of ['enabled', 'showTitleIndicator']) {
     $(id).addEventListener('change', () => save({ [id]: $(id).checked }));
   }
+  // Stored as showOverlay (on by default), shown as "Hide the overlay" like Google Calendar Enhancements.
+  $('hideOverlay').addEventListener('change', () => save({ showOverlay: !$('hideOverlay').checked }));
   for (const box of featureBoxes()) {
     box.addEventListener('change', () => save({ [box.dataset.setting]: box.checked }));
   }

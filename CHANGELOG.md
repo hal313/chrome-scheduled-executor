@@ -8,6 +8,7 @@ All notable changes to Scheduled Executor. Versions match `src/manifest.json`.
 - **Several jobs.** Each job has a name, a URL pattern, its code, its own on/off switch and any number of **day/time blocks** (the days of the week, and a start and stop time). Jobs are cards on the settings page: add, delete, reorder, and open or close them. Each shows its state, when it next starts or stops, and its own last execution.
 - A tab belongs to the first job whose pattern matches it: only that job runs there, and the tab's overlay shows it. When several jobs match, the overlay shows a **yellow dot**, and its tooltip names the others. The settings page flags it too: a yellow dot by the job's name and a note under its URL pattern, from the open tabs, and for two jobs with the same pattern.
 - The overlay's tooltip names the tab's job and says when it next starts or stops.
+- **Duplicate job**, beside **Delete job** on each job's card: adds a copy just below it, named "… (copy)".
 
 ### Changed
 - **Upgrading:** the URL pattern, code and start/stop time become one job, "Job 1", running every day as before. Update the extension on every computer you use it on; older copies don't know about jobs.

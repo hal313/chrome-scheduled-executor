@@ -197,3 +197,11 @@ test('running continuously: scheduled all the time, whatever the blocks', () => 
   assert.equal(describeSchedule({ continuous: true, blocks }), 'all the time');
   assert.equal(describeSchedule({ continuous: false, blocks }), 'Mon 08:00–09:00');
 });
+
+import { describeRuns } from '../src/scripts/schedule.js';
+
+test('describeRuns: the interval, then all the time or the times', () => {
+  const blocks = [{ days: [1], start: '08:00', stop: '09:00' }];
+  assert.equal(describeRuns({ continuous: true, interval: 15, blocks }), 'every 15 minutes, all the time');
+  assert.equal(describeRuns({ continuous: false, interval: 1, blocks }), 'every minute, Mon 08:00–09:00');
+});

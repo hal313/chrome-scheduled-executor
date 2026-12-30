@@ -1,5 +1,6 @@
 // Shared settings defaults and storage helpers (used by the service worker and the options page).
 import { compilePattern } from './match.js';
+import { LEASE_PREFIX, leaseKey } from './lease.js';
 import { ALL_DAYS, WEEKDAYS, activeOverride, effectiveState, parseTime, scheduleBlocks, validBlock, validInterval } from './schedule.js';
 
 // Starting code for new installs (the keydown code from v1.1).
@@ -96,12 +97,13 @@ export function hiddenOverlayIcons(settings) {
 }
 
 // ---- Jobs ------------------------------------------------------------------------
-// A job is { id, name, url, code, enabled, blocks, interval, continuous }: a
-// name, a URL pattern, the code to run in matching tabs, its own on/off switch,
-// any number of day/time blocks (see schedule.js), how many whole minutes to
-// wait between runs (1 = every minute), and whether it runs continuously,
-// ignoring its blocks. Jobs saved before the last two existed have neither:
-// every minute, following their blocks. Each job is its own sync item under
+// A job is { id, name, url, code, enabled, blocks, interval, continuous,
+// singleInstance }: a name, a URL pattern, the code to run in matching tabs,
+// its own on/off switch, any number of day/time blocks (see schedule.js), how
+// many whole minutes to wait between runs (1 = every minute), whether it runs
+// continuously, ignoring its blocks, and whether it runs on one computer only
+// (see lease.js). Jobs saved before the last three existed have none of them:
+// every minute, following their blocks, on every computer. Each job is its own sync item under
 // `job:<id>`, because chrome.storage.sync allows at most 8 KB per item and the
 // code alone can be nearly that; `jobOrder` lists the ids in order. A tab
 // belongs to the first job, in that order, whose pattern matches it.
@@ -141,6 +143,7 @@ export function newJob(fields = {}) {
     blocks: [{ days: [...WEEKDAYS], start: '08:00', stop: '17:00' }],
     interval: 1,
     continuous: false,
+    singleInstance: false,
     ...fields,
   };
 }
@@ -167,6 +170,7 @@ export function legacyJob(legacy = {}) {
     }],
     interval: 1,
     continuous: false,
+    singleInstance: false,
   };
 }
 
@@ -181,22 +185,24 @@ export function jobProblem(job) {
   if (!Array.isArray(job.blocks) || job.blocks.length > MAX_BLOCKS || !job.blocks.every(validBlock)) return 'bad times';
   if (!validInterval(job.interval)) return 'bad interval';
   if (typeof job.continuous !== 'boolean') return 'bad continuous switch';
+  if (typeof job.singleInstance !== 'boolean') return 'bad one-computer switch';
   if (jobBytes(job) > MAX_JOB_BYTES) return 'too long';
   return '';
 }
 
 /** Just a job's own fields, so nothing else gets stored with it. */
 function cleanJob(job) {
-  const { id, name, url, code, enabled, blocks, interval, continuous } = job;
+  const { id, name, url, code, enabled, blocks, interval, continuous, singleInstance } = job;
   return {
-    id, name, url, code, enabled, blocks: blocks.map(({ days, start, stop }) => ({ days, start, stop })), interval, continuous,
+    id, name, url, code, enabled, blocks: blocks.map(({ days, start, stop }) => ({ days, start, stop })),
+    interval, continuous, singleInstance,
   };
 }
 
-/** A job saved or exported before intervals and running continuously: every minute, following its blocks. */
+/** A job saved or exported before these settings: every minute, following its blocks, on every computer. */
 function withDefaults(job) {
   if (!job || typeof job !== 'object' || Array.isArray(job)) return job;
-  return { interval: 1, continuous: false, ...job };
+  return { interval: 1, continuous: false, singleInstance: false, ...job };
 }
 
 /** A job's name for showing: its own, or "Job n" by its place in the list. */
@@ -234,8 +240,8 @@ function storedJobs(stored) {
 }
 
 /**
- * Every setting: DEFAULT_SETTINGS' keys, plus `jobs` (in order) and
- * `overrides` ({ [jobId]: override }).
+ * Every setting: DEFAULT_SETTINGS' keys, plus `jobs` (in order), `overrides`
+ * ({ [jobId]: override }) and `leases` ({ [jobId]: lease }, see lease.js).
  */
 export async function getSettings() {
   const stored = await chrome.storage.sync.get(null);
@@ -269,6 +275,8 @@ export async function getSettings() {
     ...settings,
     jobs,
     overrides: overrides && typeof overrides === 'object' && !Array.isArray(overrides) ? overrides : {},
+    leases: Object.fromEntries(Object.entries(stored)
+      .filter(([k]) => k.startsWith(LEASE_PREFIX)).map(([k, v]) => [k.slice(LEASE_PREFIX.length), v])),
   };
 }
 
@@ -281,7 +289,9 @@ export async function saveJob(job, order) {
 export async function saveJobs(jobs) {
   const stored = await chrome.storage.sync.get(null);
   const ids = jobs.map((j) => j.id);
-  const gone = Object.keys(stored).filter((k) => k.startsWith(JOB_PREFIX) && !ids.includes(k.slice(JOB_PREFIX.length)));
+  // Deleted jobs, and their leases.
+  const gone = Object.keys(stored).filter((k) => !ids.some((id) => k === jobKey(id) || k === leaseKey(id))
+    && (k.startsWith(JOB_PREFIX) || k.startsWith(LEASE_PREFIX)));
   const items = { [JOB_ORDER_KEY]: ids };
   for (const job of jobs) items[jobKey(job.id)] = cleanJob(job);
   const overrides = stored[OVERRIDES_KEY];

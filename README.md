@@ -43,7 +43,7 @@ waiting or off) and when it runs.
 |-------------------|--------------------------------------------------------------------------|
 | Name              | Shown on the settings page and in the overlay. Empty means "Job 1", "Job 2" and so on, by its place in the list. |
 | URL pattern       | Required. A regular expression tested (case-insensitive) against each open tab's full URL. The job only runs in tabs that match. |
-| When to execute   | **Every _n_ minutes**: how often the job runs, in whole minutes from 1 (every minute, the default) to 1440 (once a day). Then any number of day/time blocks: the days of the week (Mo–Su), and a start and stop time in local time (24h). The job executes inside any of them. With none, it only runs while **Run for 1 hour** is on. **Run continuously** ignores the times (they're greyed out and kept for later) and runs the job all day, every day, still at its interval and only while it's on. |
+| When to execute   | First, **Run on one computer only** (see below). Then **Run every _n_ minutes**: how often the job runs, in whole minutes from 1 (every minute, the default) to 1440 (once a day). Then one of two radio buttons: **Run continuously** (all day, every day), or **Every _n_ minutes inside any of these times**, followed by any number of day/time blocks: the days of the week (Mo–Su), and a start and stop time in local time (24h). With no blocks, the job only runs while **Run for 1 hour** is on. While it runs continuously, the blocks are greyed out and ignored, and kept for switching back. Either way, the job only runs while it's on. |
 | Code to execute   | The JavaScript run in each of the job's tabs each time the job runs. See below. The first job starts with the keydown snippet. |
 | On/off switch     | Turns this job's schedule on or off. The overlay's **Turn this job on/off** buttons use the same switch. |
 
@@ -86,6 +86,25 @@ make the patterns not overlap. Both places tell you when this happens:
 - On the settings page, a job whose open tabs also match another job has a yellow dot by its name and a
   note under its URL pattern: which job takes those tabs, or which later jobs miss out. A job with
   exactly the same pattern as an earlier one is flagged too, open tabs or not.
+
+**Run on one computer only.** If you're signed in to the same Chrome profile on several computers,
+every job normally runs on each of them that has its tabs open. Tick **Run on one computer only** on a
+job to have just one of them run it; it doesn't matter which. Give each computer a name under
+**This computer's name** at the top of the Jobs card, so the others can show which one has the job.
+
+- The first computer with one of the job's tabs open takes the job. It waits about a minute before
+  running, in case another computer took it at the same moment, then runs it as usual.
+- It keeps the job while it has one of the job's tabs open. When it closes the last one (or Chrome, or
+  goes to sleep), another computer with a tab open takes over within a few minutes, and the job's
+  interval carries on from its last run.
+- On the other computers, the job's card says which computer runs it, and their overlays show a
+  hollow blue ring with ↗ when the job would otherwise be executing there.
+- **Run now** still runs the job on the computer where you click it.
+
+This works through Chrome sync, which has no locks and can be slow, so it means "usually one":
+at a handoff, two computers may both run the job for a minute or two, and when the computer that has
+it goes to sleep, nobody runs it until its claim expires (about 3 minutes). Two computers that can't
+reach sync (for example, one offline) may both run it.
 
 **Upgrading from 1.10 or earlier.** The single URL pattern, code and start/stop time become one job
 ("Job 1") that runs every day, as before. If you use the extension on several computers, update it on
@@ -221,7 +240,10 @@ it, unlike `eval`, which Manifest V3 doesn't allow in extensions.
   because no tab matches doesn't count, so the job runs as soon as a matching tab is open. Each Chrome
   keeps its own count, so two computers running the same job don't take turns.
 - Each job is its own `chrome.storage.sync` item (`job:<id>`), with `jobOrder` listing them in order
-  and `overrides` holding each job's 1-hour or end-of-day override.
+  and `overrides` holding each job's 1-hour or end-of-day override. A job that runs on one computer
+  only also has a lease, `lease:<id>`: which computer has it, until when, and when it last ran. The
+  rules for claiming, keeping and letting go of it are in `src/scripts/lease.js`. Each computer's own
+  id and name are in `chrome.storage.local`.
 - The extension asks for access to all sites (`<all_urls>`) because the pattern is a regex and can
   match any site. It only runs code in tabs your pattern matches.
 - Chrome must be running for anything to execute. If the computer is asleep, missed ticks are skipped.
@@ -238,6 +260,7 @@ it, unlike `eval`, which Manifest V3 doesn't allow in extensions.
 │   │   ├── schedule.js       Pure day/time block helpers (tested)
 │   │   ├── match.js          URL-pattern matching, and which jobs match a tab (tested)
 │   │   ├── indicator.js      Tab-title prefix and corner overlay injected into matching tabs
+│   │   ├── lease.js          Which computer runs a one-computer-only job (tested)
 │   │   └── settings.js       Defaults, jobs and their storage, overlay order and size helpers, export/import (tested)
 │   └── options/          The settings and status page (also the toolbar pop-up)
 │       ├── options.html

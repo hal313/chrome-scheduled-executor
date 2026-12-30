@@ -1,5 +1,6 @@
-import { parseTime, describeSchedule, describeInterval, scheduleBlocks, nextChange, validInterval, MAX_INTERVAL, DAY_ORDER, DAY_NAMES, WEEKDAYS } from '../scripts/schedule.js';
+import { parseTime, describeRuns, describeInterval, scheduleBlocks, nextChange, validInterval, MAX_INTERVAL, DAY_ORDER, DAY_NAMES, WEEKDAYS } from '../scripts/schedule.js';
 import { compilePattern, urlMatches, matchingJobs } from '../scripts/match.js';
+import { activeLease, instanceLabel, SETTLE_MS } from '../scripts/lease.js';
 import {
   getSettings, saveSettings, saveJob, saveJobs, saveJobOrder, jobState, jobLabel, jobProblem, jobBytes, newJob,
   userScriptsAvailable, MAX_JOB_BYTES, MAX_NAME_LENGTH, overlayOrder, overlayScale, OVERLAY_SCALE, OVERLAY_POSITION_KEY, OVERLAY_SCALE_KEY,
@@ -27,6 +28,8 @@ function setHint(el, text, isError = false) {
   el.hidden = !text;
   setHintError(el, isError);
 }
+
+const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const hhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -71,6 +74,7 @@ let settings = null;   // the latest settings, with `jobs`
 let jobStatus = {};    // last execution per job id, from chrome.storage.local
 let jobHistory = {};   // the last few executions per job id, newest first
 let openTabs = [];     // for the match counts and the overlap warnings
+let me = null;         // this copy: { id, name }, for jobs that run on one computer only
 const expanded = new Set(); // ids of the cards showing their details
 
 const jobIds = () => settings.jobs.map((j) => j.id);
@@ -101,6 +105,8 @@ function createCard(job) {
     label.htmlFor = field.id;
   }
   card.querySelector('[data-field="enabled"]').setAttribute('aria-label', 'Job on or off');
+  // Each card's pair of radio buttons is its own group.
+  for (const radio of card.querySelectorAll('[data-mode]')) radio.name = `mode-${job.id}`;
   return card;
 }
 
@@ -138,9 +144,29 @@ function blockOf(el) {
   return { job, index, block: job.blocks[index] };
 }
 
+/** Another computer's lease on `job`, if it runs on one computer only and another has it. */
+function otherOwner(job, now = Date.now()) {
+  if (!job.singleInstance || !me) return null;
+  const lease = activeLease(settings.leases[job.id], now);
+  return lease && lease.owner !== me.id ? lease : null;
+}
+
+/** Which computer runs a one-computer-only job, for its card. */
+function describeLease(job, now = Date.now()) {
+  const lease = activeLease(settings.leases[job.id], now);
+  if (!lease) return 'No computer has it yet. The first with one of its tabs open takes it, within a minute or two.';
+  if (lease.owner !== me?.id) return `Runs on ${lease.ownerName || 'another computer'}, not on this one, while it has one of the job's tabs open.`;
+  if (now - lease.since < SETTLE_MS) return 'This computer is taking it; it starts in about a minute if no other computer takes it at the same time.';
+  return 'Runs on this computer, while it has one of the job\'s tabs open.';
+}
+
 /** The job's state, for its card's header and status line. */
 function describeState(job, now = new Date()) {
   const { mode, override } = jobState(job, settings, now);
+  const elsewhere = otherOwner(job, now.getTime());
+  if (elsewhere && mode === 'executing') {
+    return { on: false, text: 'Running elsewhere', detail: `on ${elsewhere.ownerName || 'another computer'}` };
+  }
   if (override && override.mode === 'on') return { on: true, text: 'Executing now', detail: `turned on until ${hhmm(override.until)}` };
   if (override && override.span === 'day') return { on: false, text: 'Sleeping', detail: 'until the end of the day' };
   if (override) return { on: false, text: 'Off', detail: `turned off until ${hhmm(override.until)}` };
@@ -206,6 +232,8 @@ function renderUrlHints(card, index, pattern) {
 function renderIntervalHint(card, value) {
   const n = Number(value);
   card.querySelector('[data-interval-unit]').textContent = n === 1 ? 'minute' : 'minutes';
+  // The scheduled option's label follows the box as you type: "Every 3 minutes inside any of these times".
+  if (validInterval(n)) card.querySelector('[data-every-label]').textContent = capitalize(describeInterval(n));
   card.querySelector('[data-interval-step="-1"]').disabled = Number.isFinite(n) && n <= 1;
   card.querySelector('[data-interval-step="1"]').disabled = Number.isFinite(n) && n >= MAX_INTERVAL;
   setHint(card.querySelector('[data-hint="interval"]'), validInterval(n) ? ''
@@ -242,7 +270,7 @@ function renderJob(card, { rebuildBlocks = false } = {}) {
   const name = q('[data-field="name"]');
   q('[data-title]').textContent = focused(name) && name.value.trim() ? name.value.trim() : jobLabel(job, index);
   const state = describeState(job);
-  q('[data-summary]').textContent = `${state.text} · ${describeInterval(job.interval)}, ${describeSchedule(job)}`;
+  q('[data-summary]').textContent = `${state.text} · ${describeRuns(job)}`;
 
   q('[data-field="enabled"]').checked = job.enabled;
   if (!focused(name)) name.value = job.name;
@@ -264,11 +292,16 @@ function renderJob(card, { rebuildBlocks = false } = {}) {
     list.dataset.blocks = want;
   }
   // Running continuously: the times are kept but greyed out and ignored.
-  q('[data-field="continuous"]').checked = job.continuous;
+  // Continuously, or every n minutes at set times: the one not chosen is greyed out and ignored.
+  q('[data-mode="continuous"]').checked = job.continuous;
+  q('[data-mode="every"]').checked = !job.continuous;
+  q('[data-continuous-note]').classList.toggle('opacity-50', !job.continuous);
+  q('[data-every-label]').textContent = capitalize(describeInterval(job.interval));
+  q('[data-field="singleInstance"]').checked = job.singleInstance;
+  setHint(q('[data-hint="singleInstance"]'), job.singleInstance ? describeLease(job) : '');
   q('[data-blocks-set]').disabled = job.continuous;
-  q('[data-interval-tail]').textContent = job.continuous ? 'all the time.' : 'inside any of these times:';
-  setHint(q('[data-hint="blocks"]'), job.continuous ? 'Runs continuously, so these times are ignored.'
-    : job.blocks.length ? '' : 'No times set: this job only runs while "Run for 1 hour" is on in its overlay.');
+  setHint(q('[data-hint="blocks"]'), job.continuous || job.blocks.length ? ''
+    : 'No times set: this job only runs while "Run for 1 hour" is on in its overlay.');
 
   renderUrlHints(card, index, url.value);
   renderCodeHint(card, code.value);
@@ -333,12 +366,26 @@ function renderJobs() {
 }
 
 async function loadSettings() {
+  if (!me) await loadInstance();
   settings = await getSettings();
   for (const id of ['enabled', 'showTitleIndicator']) $(id).checked = settings[id];
   $('hideOverlay').checked = !settings.showOverlay;
   for (const box of featureBoxes()) box.checked = settings[box.dataset.setting] !== false;
   overlayIcons.render(settings.overlayOrder);
   renderJobs();
+}
+
+/** This copy's id and name, from the service worker (which makes the id once). */
+async function loadInstance() {
+  try {
+    me = await chrome.runtime.sendMessage({ type: 'getInstance' });
+  } catch { /* worker not running yet: try again on the next refresh */ }
+  const input = $('instanceName');
+  if (me && !focused(input)) {
+    const { instanceName } = await chrome.storage.local.get('instanceName');
+    input.value = instanceName || '';
+    input.placeholder = instanceLabel('', me.id);
+  }
 }
 
 async function loadStatus() {
@@ -471,7 +518,8 @@ function initJobs() {
     const id = card.dataset.job;
     const field = e.target.dataset.field;
     if (field === 'enabled') await updateJob(id, { enabled: e.target.checked });
-    else if (field === 'continuous') await updateJob(id, { continuous: e.target.checked });
+    else if (e.target.dataset.mode) await updateJob(id, { continuous: e.target.dataset.mode === 'continuous' });
+    else if (field === 'singleInstance') await updateJob(id, { singleInstance: e.target.checked });
     else if (field === 'name') await updateJob(id, { name: e.target.value.trim() });
     else if (field === 'url') {
       const url = e.target.value.trim();
@@ -711,6 +759,7 @@ function initBackup() {
 async function init() {
   $('version').textContent = `Version ${chrome.runtime.getManifest().version}`;
   initJobs();
+  await loadInstance();
   await loadStatus();
   await loadSettings();
   renderUserScriptsBanner();
@@ -734,7 +783,15 @@ async function init() {
   initOverlayLayout();
   initBackup();
 
-  // Overrides expire and times come and go; keep the states current.
+  $('instanceName').addEventListener('change', async () => {
+    const name = $('instanceName').value.trim();
+    if (name) await chrome.storage.local.set({ instanceName: name });
+    else await chrome.storage.local.remove('instanceName');
+    await loadInstance();
+    flash('Saved');
+  });
+
+  // Overrides and leases expire, and times come and go; keep the states current.
   setInterval(() => renderJobs(), 30 * 1000);
 
   chrome.storage.onChanged.addListener((changes, area) => {

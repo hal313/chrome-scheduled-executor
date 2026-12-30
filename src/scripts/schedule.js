@@ -127,14 +127,19 @@ export function describeBlocks(blocks) {
 }
 
 // ---- Running continuously ---------------------------------------------------------
-// A job set to run continuously ignores its blocks (they're kept, for when it's
-// switched back) and is scheduled all the time.
+// A job set to run continuously runs all the time, at its interval: it ignores
+// its blocks (they're kept, for when it's switched back).
 
 const ALWAYS = Object.freeze([Object.freeze({ days: ALL_DAYS, start: '00:00', stop: '00:00' })]);
 
 /** The blocks a job actually follows: its own, or all the time if it runs continuously. */
 export function scheduleBlocks(job) {
   return job.continuous ? ALWAYS : job.blocks;
+}
+
+/** How often and when a job runs, as text: "every 5 minutes, all the time" or "every 5 minutes, Mon–Fri 08:00–17:00". */
+export function describeRuns(job) {
+  return `${describeInterval(job.interval)}, ${describeSchedule(job)}`;
 }
 
 /** A job's schedule as text: "all the time", or its blocks. */

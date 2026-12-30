@@ -5,6 +5,7 @@
 
 import { endOfDay, nextChange, nextMinuteBoundary, describeSchedule, describeInterval, scheduleBlocks, isDue, OVERRIDE_MS } from './schedule.js';
 import { matchingJobs } from './match.js';
+import { activeLease, instanceLabel, latestRun, leaseKey, leaseStep } from './lease.js';
 import {
   getSettings, saveJob, saveOverride, jobLabel, jobState, userScriptsAvailable, overlayOrder, hiddenOverlayIcons,
 } from './settings.js';
@@ -122,6 +123,36 @@ function recordStatus(jobId, status) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// This copy of the extension: its own random id (made once, kept in
+// chrome.storage.local, so not synced) and the name given to it on the
+// settings page. Used by jobs that run on one computer only (see lease.js).
+// ---------------------------------------------------------------------------
+
+let instanceIdPromise = null;
+
+/** { id, name } for this copy. */
+async function getInstance() {
+  instanceIdPromise ??= (async () => {
+    const { instanceId } = await chrome.storage.local.get('instanceId');
+    if (typeof instanceId === 'string' && instanceId) return instanceId;
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    const id = `c${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+    await chrome.storage.local.set({ instanceId: id });
+    return id;
+  })();
+  const id = await instanceIdPromise;
+  const { instanceName } = await chrome.storage.local.get('instanceName');
+  return { id, name: instanceLabel(instanceName, id) };
+}
+
+/** Another copy's lease on `job`, if it runs on one computer only and another copy has it. */
+function otherOwner(job, settings, me, now = Date.now()) {
+  if (!job.singleInstance) return null;
+  const lease = activeLease(settings.leases[job.id], now);
+  return lease && lease.owner !== me.id ? lease : null;
+}
+
 function hhmm(ms) {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
@@ -142,12 +173,23 @@ function when(ms, now = new Date()) {
 // tab that stops matching gets cleaned up.
 
 /** What a tab belonging to `job` should show right now. `others` are later jobs that match it too. */
-function indicatorState(job, index, others, settings) {
+function indicatorState(job, index, others, settings, me) {
   const now = new Date();
-  const { mode, executing, override } = jobState(job, settings, now);
+  const state = jobState(job, settings, now);
+  const { override } = state;
+  let { mode, executing } = state;
   const name = `Scheduled Executor: ${jobLabel(job, index)}`;
+  // Runs on one computer only, and another one has it: nothing runs here.
+  const elsewhere = otherOwner(job, settings, me, now.getTime());
+  if (elsewhere && executing) {
+    mode = 'elsewhere';
+    executing = false;
+  }
   let label;
-  if (override && override.mode === 'on') {
+  if (elsewhere) {
+    label = `${name}: runs on ${elsewhere.ownerName || 'another computer'}, not this one (one computer only)`;
+    if (override) label += override.mode === 'on' ? ' – turned on for 1 hour' : ' – sleeping';
+  } else if (override && override.mode === 'on') {
     label = `${name}: on until ${hhmm(override.until)} (1-hour override)`;
   } else if (override && override.span === 'day') {
     label = `${name}: sleep until the end of the day`;
@@ -158,7 +200,7 @@ function indicatorState(job, index, others, settings) {
   } else {
     const change = nextChange(now, scheduleBlocks(job));
     label = mode === 'executing'
-      ? `${name}: executing ${describeInterval(job.interval)}${change ? ` until ${when(change, now)}` : ''}`
+      ? `${name}: executing ${describeInterval(job.interval)}${job.continuous ? ', continuously' : ''}${change ? ` until ${when(change, now)}` : ''}`
       : `${name}: waiting${change ? `, next executes ${when(change, now)}` : ''}`;
     label += `\nSchedule: ${describeSchedule(job)}`;
   }
@@ -202,6 +244,7 @@ async function applyIndicator(tabId, state) {
 
 async function refreshIndicators(settings, onlyTabId) {
   settings ??= await getSettings();
+  const me = await getInstance();
   const { indicatorTabs = [] } = await chrome.storage.session.get('indicatorTabs');
   const { tabRuns = {} } = await chrome.storage.session.get('tabRuns');
   const shown = new Set(indicatorTabs);
@@ -216,7 +259,7 @@ async function refreshIndicators(settings, onlyTabId) {
       // Always send matching tabs their full state, even "show nothing", so turning
       // an indicator off removes it whether or not the tab is in `shown` (which is
       // wiped when the extension reloads, and can lose tabs to overlapping refreshes).
-      const base = indicatorState(job, settings.jobs.indexOf(job), others, settings);
+      const base = indicatorState(job, settings.jobs.indexOf(job), others, settings, me);
       const wantsAny = base.title || base.overlay !== null;
       const run = tabRuns[tab.id];
       const state = wantsAny ? { ...base, lastRun: run && run.jobId === job.id ? run : undefined } : NOTHING;
@@ -250,6 +293,7 @@ function recordTabRuns(job, tabs, results) {
 }
 
 /** Runs one job in `tabs` (the open tabs that belong to it, asleep or not). */
+/** Runs a job in its tabs. True if it ran its code (in at least one tab), false if it skipped. */
 async function runJob(job, all, manual = false) {
   const tabs = all.filter((tab) => !tab.discarded);
   if (tabs.length === 0) {
@@ -257,19 +301,19 @@ async function runJob(job, all, manual = false) {
       ? `Skipped: ${all.length} matching tab(s), all asleep (discarded by Chrome)`
       : 'Skipped: no open tab matches the URL pattern';
     await recordStatus(job.id, { ok: true, summary });
-    return;
+    return false;
   }
 
   if (!job.code || job.code.trim() === '') {
     await recordStatus(job.id, { ok: true, summary: 'Skipped: no code configured' });
-    return;
+    return false;
   }
   if (!userScriptsAvailable()) {
     await recordStatus(job.id, {
       ok: false,
       summary: 'Not run: turn on "Allow User Scripts" for this extension in chrome://extensions (Details).',
     });
-    return;
+    return false;
   }
 
   // A skipped minute (above) doesn't count, so the job runs as soon as it can.
@@ -289,6 +333,7 @@ async function runJob(job, all, manual = false) {
     ok: failures.length === 0,
     summary: `${tabs.length} tab(s), ${failures.length} failed. ${detail}`.trim(),
   });
+  return true;
 }
 
 /**
@@ -297,13 +342,42 @@ async function runJob(job, all, manual = false) {
  */
 async function runTick(settings, onlyJobId) {
   const now = new Date();
+  const ms = now.getTime();
   const { jobLastRun = {} } = await chrome.storage.local.get('jobLastRun');
-  const due = settings.jobs.filter((job) => (onlyJobId === undefined
-    ? isDue(jobLastRun[job.id], job.interval, now.getTime())
-    : job.id === onlyJobId) && jobState(job, settings, now).executing);
-  if (due.length === 0) return;
   const tabs = await tabsWithJobs(settings.jobs);
-  await Promise.all(due.map((job) => runJob(job, tabs.filter((t) => t.matches[0] === job).map((t) => t.tab))));
+  const me = await getInstance();
+  const leaseWrites = {};
+  const leaseRemoves = [];
+  const due = [];
+
+  for (const job of settings.jobs) {
+    const own = tabs.filter((t) => t.matches[0] === job).map((t) => t.tab);
+    let mayRun = true;
+    let lastRun = jobLastRun[job.id];
+    const lease = settings.leases[job.id];
+    if (job.singleInstance) {
+      // Claim, keep or let go of the job's lease (see lease.js).
+      const step = leaseStep({ lease, me: me.id, myName: me.name, hasTabs: own.some((t) => !t.discarded), now: ms });
+      if (step.next === null) leaseRemoves.push(leaseKey(job.id));
+      else if (step.next) leaseWrites[leaseKey(job.id)] = step.next;
+      mayRun = step.mine;
+      lastRun = latestRun(lastRun, lease?.lastRun);
+    } else if (activeLease(lease, ms)?.owner === me.id) {
+      // No longer one computer only: let its lease go.
+      leaseRemoves.push(leaseKey(job.id));
+    }
+    const wanted = onlyJobId === undefined ? isDue(lastRun, job.interval, ms) : job.id === onlyJobId;
+    if (wanted && mayRun && jobState(job, settings, now).executing) due.push({ job, own });
+  }
+
+  const ran = await Promise.all(due.map(({ job, own }) => runJob(job, own)));
+  // Where the job ran here, its lease says so, so its interval carries on if another computer takes over.
+  due.forEach(({ job }, i) => {
+    const key = leaseKey(job.id);
+    if (ran[i] && leaseWrites[key]) leaseWrites[key] = { ...leaseWrites[key], lastRun: ms };
+  });
+  if (Object.keys(leaseWrites).length) await chrome.storage.sync.set(leaseWrites);
+  if (leaseRemoves.length) await chrome.storage.sync.remove(leaseRemoves);
 }
 
 /**
@@ -349,6 +423,10 @@ chrome.runtime.onStartup.addListener(async () => {
 // "Allow User Scripts" is switched on, but the service worker does.
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!msg) return;
+  if (msg.type === 'getInstance') {
+    getInstance().then(sendResponse);
+    return true;
+  }
   if (msg.type === 'userScriptsAvailable') {
     sendResponse(userScriptsAvailable());
     // The switch may have just changed: update the overlays' red dot now

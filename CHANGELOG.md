@@ -9,9 +9,10 @@ All notable changes to Scheduled Executor. Versions match `src/manifest.json`.
 - A tab belongs to the first job whose pattern matches it: only that job runs there, and the tab's overlay shows it. When several jobs match, the overlay shows a **yellow dot**, and its tooltip names the others. The settings page flags it too: a yellow dot by the job's name and a note under its URL pattern, from the open tabs, and for two jobs with the same pattern.
 - The overlay's tooltip names the tab's job and says when it next starts or stops.
 - **Intervals:** each job runs every _n_ whole minutes (1 to 1440), set under **When to execute**. It runs as soon as its time starts, then after each interval. Jobs saved or exported before this run every minute.
-- **Run continuously:** a checkbox on each job that runs it all day, every day (at its interval, while it's on). Its times are greyed out and ignored, and kept for when you turn it off.
+- **Run continuously**, or at set times: two radio buttons under **When to execute**, after **Run on one computer only** and **Run every _n_ minutes**. Both use the interval. Running continuously means all day, every day, while the job is on; its times are greyed out and ignored, and kept for switching back.
 - **Run now**, on each job's card and in the overlay: runs the job in its tabs straight away, whatever its times, switches and interval.
 - **History** on each job's card: its last 10 executions, each with every tab's result. Runs started with **Run now** are marked; **Clear history** empties it. Kept per browser.
+- **Run on one computer only:** a checkbox on each job. When you're signed in to the same Chrome profile on several computers, only one of them (whichever has the job's tabs open first) runs it; another takes over when it closes them. Coordinated through Chrome sync, so at a handoff two may run for a minute or two. Name each computer under **This computer's name**, and the others show which one has the job, on its card and with a new hollow blue ↗ look on the overlay.
 - **Duplicate job**, beside **Delete job** on each job's card: adds a copy just below it, named "… (copy)".
 
 ### Changed

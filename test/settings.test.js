@@ -84,7 +84,7 @@ import {
 
 const job = (fields = {}) => ({
   id: 'j1', name: 'Teams', url: 'teams', code: 'return 1', enabled: true,
-  blocks: [{ days: [1, 2, 3, 4, 5], start: '08:00', stop: '17:00' }], interval: 1, continuous: false, ...fields,
+  blocks: [{ days: [1, 2, 3, 4, 5], start: '08:00', stop: '17:00' }], interval: 1, continuous: false, singleInstance: false, ...fields,
 });
 
 test('jobProblem: a good job, and what makes one bad', () => {
@@ -102,6 +102,8 @@ test('jobProblem: a good job, and what makes one bad', () => {
   for (const interval of [0, 1.5, '5', 1441, undefined]) assert.equal(jobProblem(job({ interval })), 'bad interval', String(interval));
   assert.equal(jobProblem(job({ continuous: true })), '');
   assert.equal(jobProblem(job({ continuous: 'yes' })), 'bad continuous switch');
+  assert.equal(jobProblem(job({ singleInstance: true })), '');
+  assert.equal(jobProblem(job({ singleInstance: 1 })), 'bad one-computer switch');
 });
 
 test('jobBytes counts the sync key and the JSON, so escaped code counts double', () => {
@@ -198,7 +200,8 @@ test('getSettings: jobs in order, with jobs missing from the order last', async 
 });
 
 test('getSettings and import: a job from before intervals runs every minute, following its times', async () => {
-  const { interval, continuous, ...old } = job();
+  const { interval, continuous, singleInstance, ...old } = job();
+  assert.equal(singleInstance, false);
   assert.equal(interval, 1);
   assert.equal(continuous, false);
   fakeSync({ [JOB_ORDER_KEY]: ['j1'], 'job:j1': { ...old } });
@@ -214,9 +217,14 @@ test('saveJob, saveJobs and saveOverride', async () => {
   await saveJob(job({ id: 'b' }), ['a', 'b']);
   await saveOverride('a', { mode: 'on', until: Date.now() + 60000 });
   await saveOverride('b', { mode: 'off', until: Date.now() + 60000 });
+  data['lease:a'] = { owner: 'c1', until: 1 };
+  data['lease:b'] = { owner: 'c1', until: 1 };
   await saveJobs([job({ id: 'b' })]);
   assert.deepEqual(data[JOB_ORDER_KEY], ['b']);
   assert.ok(!('job:a' in data));
+  assert.ok(!('lease:a' in data), 'a deleted job\'s lease goes too');
+  assert.ok('lease:b' in data);
+  assert.deepEqual((await getSettings()).leases, { b: { owner: 'c1', until: 1 } });
   assert.deepEqual(Object.keys(data[OVERRIDES_KEY]), ['b']);
   await saveOverride('b', null);
   assert.deepEqual(data[OVERRIDES_KEY], {});

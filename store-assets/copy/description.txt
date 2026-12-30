@@ -20,6 +20,7 @@ SEE WHAT'S HAPPENING
 
 YOUR SETTINGS, EVERYWHERE
 • Settings, including the code, sync through Chrome to every computer you're signed in to.
+• Set a job to run on one computer only, and only one of your computers runs it; another takes over when that one closes the page.
 • Export your settings to a file and import them again.
 • Light and dark themes that follow your system.
 

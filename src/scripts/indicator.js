@@ -24,7 +24,8 @@ export const TITLE_PREFIX = '⏱ '; // "⏱ "
  * @param {{
  *   prefix: string,
  *   title: boolean,                                   // show the title prefix
- *   overlay: null | 'executing' | 'waiting' | 'disabled',  // overlay look, or null for none
+ *   overlay: null | 'executing' | 'waiting' | 'disabled' | 'elsewhere', // overlay look, or null for none
+ *                                                     // ('elsewhere': due now, but another computer runs it)
  *   jobId: string | null,                             // the job the tab belongs to
  *   overridden: boolean,                              // a 1-hour override is running
  *   overrideMode: null | 'on' | 'off',                // which override is running
@@ -165,6 +166,10 @@ export function setIndicator(state) {
         .waiting { color: #57606a; background: rgba(255, 255, 255, .85); border-color: #8c959f; box-shadow: none; opacity: .5; }
         /* Disabled: dashed dark ring with a "no" sign. */
         .disabled { color: #fff; background: rgba(66, 74, 83, .85); border: 1px dashed #d0d7de; opacity: .45; }
+        /* Elsewhere (runs on one computer only, and another has it): hollow blue ring with an arrow. */
+        .elsewhere { color: #0969da; background: rgba(255, 255, 255, .85); border-color: #0969da; box-shadow: none; opacity: .5; }
+        .elsewhere .op:hover { background: rgba(0, 0, 0, .08); }
+        .elsewhere .op[aria-pressed="true"] { background: rgba(0, 0, 0, .14); }
         /* A 1-hour override is running: small amber dot on the badge. */
         .overridden::after {
           content: ''; position: absolute; top: -2px; right: -2px; width: 7px; height: 7px;
@@ -239,7 +244,7 @@ export function setIndicator(state) {
   }
   ctx.ui.update(state);
 
-  const ICONS = { executing: '⏱', waiting: '⏸', disabled: '⊘' }; // ⏱ ⏸ ⊘
+  const ICONS = { executing: '⏱', waiting: '⏸', disabled: '⊘', elsewhere: '↗' }; // ⏱ ⏸ ⊘ ↗
   const root = host.shadowRoot;
   const badge = root.querySelector('.badge');
   const last = state.lastRun;

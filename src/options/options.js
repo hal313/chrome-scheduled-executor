@@ -270,6 +270,56 @@ function renderCodeHint(card, code) {
   }
 }
 
+/**
+ * Under the anchor's selector: whether it's a valid selector, and how many of
+ * the job's open tabs have the element. Asks the tabs, so it's only redone
+ * when the selector or the tabs change.
+ */
+async function checkAnchor(card, selector) {
+  const hint = card.querySelector('[data-hint="anchor"]');
+  const job = jobById(card.dataset.job);
+  selector = selector.trim();
+  const tabs = openTabs.filter((t) => matchingJobs(settings.jobs, t.url)[0]?.id === job.id && !t.discarded);
+  const key = `${selector}\n${tabs.map((t) => `${t.id}:${t.url}`).join()}`;
+  if (card.dataset.anchorChecked === key) return;
+  card.dataset.anchorChecked = key;
+  if (!selector) {
+    setHint(hint, '');
+    return;
+  }
+  if (!validSelector(selector)) {
+    setHint(hint, 'Not a valid CSS selector.', true);
+    return;
+  }
+  if (!tabs.length) {
+    setHint(hint, 'No tab of this job is open to look in.');
+    return;
+  }
+  const counts = await Promise.all(tabs.map((t) => chrome.scripting.executeScript({
+    target: { tabId: t.id },
+    func: (sel) => { try { return document.querySelectorAll(sel).length; } catch { return -1; } },
+    args: [selector],
+  }).then(([r]) => r?.result ?? 0).catch(() => null)));
+  if (card.dataset.anchorChecked !== key) return; // changed while asking
+  const looked = counts.filter((n) => n !== null);
+  const found = looked.filter((n) => n > 0).length;
+  const several = looked.some((n) => n > 1) ? ' Where it matches more than one element, the first is used.' : '';
+  setHint(hint, found
+    ? `Found in ${found} of the job's ${looked.length} open tab${looked.length === 1 ? '' : 's'}.${several}`
+    : `Not found in the job's ${looked.length} open tab${looked.length === 1 ? '' : 's'}: there the overlay goes where it was dragged to, or the corner.`,
+  !found);
+}
+
+/** True when `selector` is a CSS selector this browser can read. */
+function validSelector(selector) {
+  try {
+    document.createDocumentFragment().querySelector(selector);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Fills in one card from its job, leaving the field being typed in alone. */
 function renderJob(card, { rebuildBlocks = false } = {}) {
   if (!card) return;
@@ -327,6 +377,14 @@ function renderJob(card, { rebuildBlocks = false } = {}) {
 
   renderUrlHints(card, index, url.value);
   renderCodeHint(card, code.value);
+
+  // The overlay's anchor.
+  const selector = q('[data-field="anchorSelector"]');
+  if (!focused(selector)) selector.value = job.anchor?.selector ?? '';
+  const placement = q('[data-field="anchorPlacement"]');
+  if (!focused(placement)) placement.value = job.anchor?.placement ?? 'inside-top-right';
+  q('[data-remove-anchor]').disabled = !job.anchor;
+  if (!focused(selector)) checkAnchor(card, job.anchor?.selector ?? '');
 
   q('[data-state]').innerHTML = `<span class="${state.on ? ON_CLASS : OFF_CLASS}">${state.text}</span>`;
   if (state.detail) q('[data-state]').append(` (${state.detail})`);
@@ -477,6 +535,8 @@ function initJobs() {
         el.disabled = false;
         el.textContent = 'Run now';
       }
+    } else if (el.matches('[data-remove-anchor]')) {
+      await updateJob(id, { anchor: null }, { rebuildBlocks: false });
     } else if (el.matches('[data-clear-history]')) {
       delete jobHistory[id];
       await chrome.storage.local.set({ jobHistory });
@@ -526,6 +586,10 @@ function initJobs() {
     if (field === 'url') renderUrlHints(card, index, e.target.value);
     else if (field === 'code') renderCodeHint(card, e.target.value);
     else if (field === 'interval') renderIntervalHint(card, e.target.value);
+    else if (field === 'anchorSelector') {
+      clearTimeout(card.anchorTimer);
+      card.anchorTimer = setTimeout(() => checkAnchor(card, e.target.value), 400);
+    }
     else if (field === 'name') card.querySelector('[data-title]').textContent = e.target.value.trim() || jobLabel(settings.jobs[index], index);
     else if (e.target.dataset.time) {
       const li = e.target.closest('[data-block]');
@@ -542,6 +606,13 @@ function initJobs() {
     if (field === 'enabled') await updateJob(id, { enabled: e.target.checked });
     else if (e.target.dataset.mode) await updateJob(id, { continuous: e.target.dataset.mode === 'continuous' });
     else if (field === 'singleInstance') await updateJob(id, { singleInstance: e.target.checked });
+    else if (field === 'anchorSelector' || field === 'anchorPlacement') {
+      const selector = card.querySelector('[data-field="anchorSelector"]').value.trim();
+      const placement = card.querySelector('[data-field="anchorPlacement"]').value;
+      if (!selector) await updateJob(id, { anchor: null });
+      else if (validSelector(selector)) await updateJob(id, { anchor: { selector, placement } });
+      else checkAnchor(card, selector); // says why it isn't saved
+    }
     else if (field === 'name') await updateJob(id, { name: e.target.value.trim() });
     else if (field === 'url') {
       const url = e.target.value.trim();

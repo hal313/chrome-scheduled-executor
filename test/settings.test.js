@@ -16,7 +16,7 @@ test('overlay order: the default when nothing is saved', () => {
 });
 
 test('overlay order: a saved order is kept', () => {
-  const saved = ['disable', 'enable', 'resume', 'run-now', 'on', 'off', 'sleep-day', 'pin', 'options'];
+  const saved = ['disable', 'enable', 'resume', 'run-now', 'on', 'off', 'sleep-day', 'anchor', 'pin', 'options'];
   assert.deepEqual(overlayOrder(saved), saved);
 });
 
@@ -26,9 +26,9 @@ test('overlay order: unknown and repeated icons are dropped', () => {
 });
 
 test('overlay order: a missing icon goes back after the one it follows by default', () => {
-  // An order saved before the pin and Run now existed.
+  // An order saved before the pin, the anchor and Run now existed.
   assert.deepEqual(overlayOrder(['off', 'options', 'sleep-day', 'on', 'resume', 'enable', 'disable']),
-    ['off', 'options', 'pin', 'sleep-day', 'on', 'run-now', 'resume', 'enable', 'disable']);
+    ['off', 'options', 'pin', 'anchor', 'sleep-day', 'on', 'run-now', 'resume', 'enable', 'disable']);
   // A missing first item goes first.
   assert.deepEqual(fullOrder(['b', 'c'], ['a', 'b', 'c']), ['a', 'b', 'c']);
 });
@@ -84,7 +84,7 @@ import {
 
 const job = (fields = {}) => ({
   id: 'j1', name: 'Teams', url: 'teams', code: 'return 1', enabled: true,
-  blocks: [{ days: [1, 2, 3, 4, 5], start: '08:00', stop: '17:00' }], interval: 1, continuous: false, singleInstance: false, ...fields,
+  blocks: [{ days: [1, 2, 3, 4, 5], start: '08:00', stop: '17:00' }], interval: 1, continuous: false, singleInstance: false, anchor: null, ...fields,
 });
 
 test('jobProblem: a good job, and what makes one bad', () => {
@@ -104,6 +104,10 @@ test('jobProblem: a good job, and what makes one bad', () => {
   assert.equal(jobProblem(job({ continuous: 'yes' })), 'bad continuous switch');
   assert.equal(jobProblem(job({ singleInstance: true })), '');
   assert.equal(jobProblem(job({ singleInstance: 1 })), 'bad one-computer switch');
+  assert.equal(jobProblem(job({ anchor: { selector: '#toolbar', placement: 'below' } })), '');
+  for (const anchor of [undefined, {}, { selector: '', placement: 'below' }, { selector: 'x', placement: 'middle' }, 'x']) {
+    assert.equal(jobProblem(job({ anchor })), 'bad overlay anchor', JSON.stringify(anchor));
+  }
 });
 
 test('jobBytes counts the sync key and the JSON, so escaped code counts double', () => {
@@ -200,7 +204,8 @@ test('getSettings: jobs in order, with jobs missing from the order last', async 
 });
 
 test('getSettings and import: a job from before intervals runs every minute, following its times', async () => {
-  const { interval, continuous, singleInstance, ...old } = job();
+  const { interval, continuous, singleInstance, anchor, ...old } = job();
+  assert.equal(anchor, null);
   assert.equal(singleInstance, false);
   assert.equal(interval, 1);
   assert.equal(continuous, false);
@@ -301,4 +306,24 @@ test('validSetting: types, and the overlay order', () => {
   assert.ok(!validSetting('url', 'teams'));
   assert.ok(validSetting('overlayOrder', []));
   assert.ok(!validSetting('overlayOrder', ['nope']));
+});
+
+// ---- The overlay's anchor ----
+
+import { ANCHOR_PLACEMENTS } from '../src/scripts/settings.js';
+
+test('the settings, the overlay and the options page have the same anchor placements', () => {
+  const overlay = read('src/scripts/indicator.js');
+  const block = overlay.slice(overlay.indexOf('const PLACEMENTS = {'), overlay.indexOf('};', overlay.indexOf('const PLACEMENTS = {')));
+  const inOverlay = [...block.matchAll(/^\s+'?([a-z-]+)'?: \{/gm)].map((m) => m[1]);
+  assert.deepEqual(inOverlay, [...ANCHOR_PLACEMENTS]);
+  const html = read('src/options/options.html');
+  const select = html.slice(html.indexOf('data-field="anchorPlacement"'), html.indexOf('</select>', html.indexOf('data-field="anchorPlacement"')));
+  assert.deepEqual([...select.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]), [...ANCHOR_PLACEMENTS]);
+});
+
+test('export and import keep the anchor', () => {
+  const anchored = job({ anchor: { selector: 'li[data-testid="third"]', placement: 'inside-top-left' } });
+  const { settings } = settingsImport(JSON.parse(JSON.stringify(settingsExport({ ...DEFAULT_SETTINGS, jobs: [anchored] }, '1'))));
+  assert.deepEqual(settings.jobs[0].anchor, anchored.anchor);
 });

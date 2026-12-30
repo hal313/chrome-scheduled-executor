@@ -37,6 +37,7 @@ export const TITLE_PREFIX = '⏱ '; // "⏱ "
  *   hiddenIcons: string[],                            // icons switched off on the options page
  *   needsUserScripts?: boolean,                       // "Allow User Scripts" is off
  *   alsoMatching?: string[],                          // later jobs that match the tab too (not used here)
+ *   anchor?: { selector: string, placement: string } | null, // the page element to stick to
  * }} state
  */
 export function setIndicator(state) {
@@ -97,6 +98,10 @@ export function setIndicator(state) {
           position: fixed; right: 10px; bottom: 10px; z-index: 2147483647;
           font: 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
         }
+
+        /* Anchored to a page element: the host element is positioned (CSS anchor
+           positioning doesn't reach into a shadow root), and the overlay sits in it. */
+        .wrap.anchored { position: relative; right: auto; bottom: auto; left: auto; top: auto; }
 
         /* The badge: a small dot that slides open on hover into a row of icon buttons. */
         .badge {
@@ -196,6 +201,9 @@ export function setIndicator(state) {
             <button type="button" class="op" data-action="pin" data-tip="Pin the overlay open" aria-label="Pin the overlay open">
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.75 1.75l4.5 4.5-1.75.5-2.75 2.75.5 3-1.25 1.25-6.75-6.75L3.5 5.75l3 .5 2.75-2.75Z"/><path d="M5.25 10.75 1.75 14.25"/></svg>
             </button>
+            <button type="button" class="op" data-action="anchor" data-tip="Anchor to an element on the page" aria-label="Anchor to an element on the page">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="3.25" r="1.5"/><path d="M8 4.75v9.5M5 7.25h6M2.75 9.75a5.25 5.25 0 0 0 10.5 0"/></svg>
+            </button>
             <button type="button" class="op" data-action="sleep-day" data-tip="Sleep until the end of the day" aria-label="Sleep until the end of the day" aria-pressed="false">
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.75 12.75h12.5M4.25 12.75a3.75 3.75 0 0 1 7.5 0M8 1.75v4.5M6 4.25l2 2 2-2"/></svg>
             </button>
@@ -230,6 +238,7 @@ export function setIndicator(state) {
       if (!action || button.getAttribute('aria-disabled') === 'true') return;
       const jobId = ctx.jobId;
       if (action === 'pin') ctx.ui?.togglePin();
+      else if (action === 'anchor') chrome.runtime.sendMessage({ type: 'pickAnchor', jobId });
       else if (action === 'resume') chrome.runtime.sendMessage({ type: 'setOverride', jobId, mode: null });
       else if (action === 'options') chrome.runtime.sendMessage({ type: 'openOptions' });
       else if (action === 'run-now') chrome.runtime.sendMessage({ type: 'runNow', jobId });
@@ -267,7 +276,9 @@ export function setIndicator(state) {
   // Details (time window, last execution) are in the state icon's tooltip,
   // with how to move and resize the badge.
   const mod = /Mac/i.test(navigator.platform) ? '⌘' : 'Ctrl';
-  const help = `Drag to move. ${mod}+scroll (or pinch) to resize.`;
+  const help = state.anchor && ctx.ui?.anchored()
+    ? `Anchored to ${state.anchor.selector} (change it with the anchor icon or on the settings page). ${mod}+scroll (or pinch) to resize.`
+    : `Drag to move. ${mod}+scroll (or pinch) to resize.`;
   const scripts = state.needsUserScripts
     ? 'Can\'t run: turn on "Allow User Scripts" for Scheduled Executor in chrome://extensions (Details).'
     : '';
@@ -284,15 +295,23 @@ export function setIndicator(state) {
   // "Back to schedule" only does something while an override is running.
   root.querySelector('[data-action="resume"]').setAttribute('aria-disabled', String(!state.overrideMode));
 
-  // ---- Moving, pinning and resizing ----------------------------------------
-  // Ported from the Google Calendar Enhancements overlay. Drag the badge
-  // (a press that moves under 4px is a click). The spot is kept as distances
-  // from the right and bottom edges, so the default corner stays put when the
-  // window resizes; it's clamped to the window. The pin keeps the badge open
-  // where it is (it can still be dragged); clicking it again lets it close.
-  // The size is CSS zoom on the whole overlay. All three are saved per
-  // computer in chrome.storage.local, so every matching tab follows along.
-  // Returns { update(state), togglePin(), destroy() }.
+  // ---- Moving, anchoring, pinning and resizing -------------------------------
+  // Where the overlay goes, first that works:
+  // 1. Anchored to an element of the page (the job's `anchor`: a CSS selector
+  //    and a placement such as its top-right corner), using CSS anchor
+  //    positioning, so it follows the element as the page scrolls and changes.
+  //    If the element isn't there (yet), it's looked for again as the page changes.
+  // 2. Where it was dragged to: kept as shares of the window's width and height
+  //    from its right and bottom edges, so it moves in proportion when the
+  //    window changes size, clamped to the window.
+  // 3. The bottom-right corner.
+  // Ported from the Google Calendar Enhancements overlay: drag the badge (a
+  // press that moves under 4px is a click; no dragging while anchored). The pin
+  // keeps the badge open where it is; clicking it again lets it close. The size
+  // is CSS zoom on the whole overlay. The dragged spot, pin and size are saved
+  // per computer in chrome.storage.local, so every matching tab follows along;
+  // the anchor is part of the job, so it syncs.
+  // Returns { update(state), togglePin(), anchored(), destroy() }.
   function layout(root) {
     // Keep these in step with settings.js.
     const POSITION_KEY = 'overlayPosition';
@@ -307,7 +326,12 @@ export function setIndicator(state) {
     const ops = root.querySelector('.ops');
     const pinButton = root.querySelector('[data-action="pin"]');
     const note = root.querySelector('.note');
-    let pos = null;        // { right, bottom } or null for the default corner
+    let spot = null;       // { rightPct, bottomPct } where it was dragged to, or null for the default corner
+    let dragPos = null;    // { right, bottom } in pixels while being dragged
+    let anchor = null;     // { selector, placement } from the job, or null
+    let anchorEl = null;   // the element it's anchored to right now
+    let anchorWatch = null;
+    let anchorTimer = null;
     let pinned = false;
     let pinAllowed = true; // the pin's switch on the options page
     let zoom = 1;
@@ -346,17 +370,139 @@ export function setIndicator(state) {
       if (Math.abs(innerHeight - rect.bottom - b) > 1) wrap.style.bottom = `${b}px`;
     }
 
-    // Moves the badge to `pos`, kept inside the window, and points tooltips
-    // toward the side with room. Returns the spot it ended up at.
-    function place() {
-      const { right, bottom } = pos ?? { right: 10, bottom: 10 };
-      const r = clamp(right, EDGE, Math.max(EDGE, innerWidth - openWidth() * zoom - EDGE));
-      const b = clamp(bottom, EDGE, Math.max(EDGE, innerHeight - badge.getBoundingClientRect().height - EDGE));
-      setOffsets(r, b);
+    // A saved spot as shares of the window. Older versions saved pixels from
+    // the right and bottom edges: those are read against this window's size.
+    function toSpot(saved) {
+      if (!saved || typeof saved !== 'object') return null;
+      if (Number.isFinite(saved.rightPct) && Number.isFinite(saved.bottomPct)) return { rightPct: saved.rightPct, bottomPct: saved.bottomPct };
+      if (Number.isFinite(saved.right) && Number.isFinite(saved.bottom)) {
+        return { rightPct: saved.right / innerWidth, bottomPct: saved.bottom / innerHeight };
+      }
+      return null;
+    }
+
+    // Points tooltips toward the side with room.
+    function orient() {
       const rect = wrap.getBoundingClientRect();
       wrap.classList.toggle('below', rect.top < innerHeight / 2);
       wrap.classList.toggle('flip-x', rect.right < TIP_ROOM * zoom);
+    }
+
+    // Puts the badge where it belongs (see above). Returns the spot it ended
+    // up at, in pixels from the right and bottom edges (null when anchored).
+    function place() {
+      if (anchorEl) {
+        orient();
+        return null;
+      }
+      const { right, bottom } = dragPos
+        ?? (spot ? { right: spot.rightPct * innerWidth, bottom: spot.bottomPct * innerHeight } : { right: 10, bottom: 10 });
+      const r = clamp(right, EDGE, Math.max(EDGE, innerWidth - openWidth() * zoom - EDGE));
+      const b = clamp(bottom, EDGE, Math.max(EDGE, innerHeight - badge.getBoundingClientRect().height - EDGE));
+      setOffsets(r, b);
+      orient();
       return { right: r, bottom: b };
+    }
+
+    // ---- Anchoring ----
+    // Insets for the host element, by placement; keep the names in step with ANCHOR_PLACEMENTS in settings.js.
+    // Each overlay gets its own anchor name: one left behind by an earlier copy
+    // (the extension reloaded, so it couldn't tidy up) mustn't be mistaken for ours.
+    const ANCHOR_PREFIX = '--scheduled-executor-anchor';
+    const ANCHOR_NAME = `${ANCHOR_PREFIX}-${Math.random().toString(36).slice(2, 10)}`;
+    const GAP = '4px';
+    const PLACEMENTS = {
+      // Beside the element, centred along that side, or over its middle.
+      left: { right: `calc(anchor(left) + ${GAP})`, 'align-self': 'anchor-center' },
+      right: { left: `calc(anchor(right) + ${GAP})`, 'align-self': 'anchor-center' },
+      above: { bottom: `calc(anchor(top) + ${GAP})`, 'justify-self': 'anchor-center' },
+      below: { top: `calc(anchor(bottom) + ${GAP})`, 'justify-self': 'anchor-center' },
+      center: { 'justify-self': 'anchor-center', 'align-self': 'anchor-center' },
+      // Inside one of its corners.
+      'inside-top-right': { top: `calc(anchor(top) + ${GAP})`, right: `calc(anchor(right) + ${GAP})` },
+      'inside-top-left': { top: `calc(anchor(top) + ${GAP})`, left: `calc(anchor(left) + ${GAP})` },
+      'inside-bottom-right': { bottom: `calc(anchor(bottom) + ${GAP})`, right: `calc(anchor(right) + ${GAP})` },
+      'inside-bottom-left': { bottom: `calc(anchor(bottom) + ${GAP})`, left: `calc(anchor(left) + ${GAP})` },
+    };
+    const host = root.host;
+
+    function findAnchor() {
+      if (!anchor) return null;
+      try {
+        return document.querySelector(anchor.selector);
+      } catch {
+        return null; // not a valid selector
+      }
+    }
+
+    function letGo() {
+      if (anchorEl) {
+        anchorEl.style.removeProperty('anchor-name');
+        if (anchorEl.dataset.seAnchorWas) anchorEl.style.setProperty('anchor-name', anchorEl.dataset.seAnchorWas);
+        delete anchorEl.dataset.seAnchorWas;
+      }
+      anchorEl = null;
+      host.removeAttribute('style');
+      wrap.classList.remove('anchored');
+    }
+
+    // Anchors to the element if it's there, or else lets go (and the badge
+    // goes back to its dragged spot or the corner).
+    function applyAnchor() {
+      const el = findAnchor();
+      if (el === anchorEl && el) return;
+      letGo();
+      // Names left on the page by an earlier copy of the overlay.
+      for (const old of document.querySelectorAll(`[style*="${ANCHOR_PREFIX}"]`)) {
+        if (old.style.getPropertyValue('anchor-name').startsWith(ANCHOR_PREFIX)) old.style.removeProperty('anchor-name');
+      }
+      if (el) {
+        anchorEl = el;
+        // CSS anchor positioning only uses an anchor that comes before the
+        // positioned element in the page, and pages add elements after the
+        // overlay all the time: move the overlay to the end, after it.
+        if (host.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) {
+          (document.body || document.documentElement).appendChild(host);
+        }
+        // Keep a page's own anchor name, to put back.
+        const was = el.style.getPropertyValue('anchor-name');
+        delete el.dataset.seAnchorWas;
+        if (was) el.dataset.seAnchorWas = was;
+        el.style.setProperty('anchor-name', ANCHOR_NAME);
+        wrap.classList.add('anchored');
+        for (const p of ['left', 'top', 'right', 'bottom']) wrap.style.removeProperty(p);
+        host.style.cssText = 'position: fixed; z-index: 2147483647; margin: 0;';
+        host.style.setProperty('position-anchor', ANCHOR_NAME);
+        const insets = PLACEMENTS[anchor.placement] || PLACEMENTS['inside-top-right'];
+        for (const [side, value] of Object.entries(insets)) host.style.setProperty(side, value);
+      }
+      place();
+      requestAnimationFrame(orient);
+    }
+
+    // While anchored, look again when the page changes: the element may
+    // appear later, or be replaced (single-page apps redraw all the time).
+    function watchAnchor() {
+      anchorWatch?.disconnect();
+      anchorWatch = null;
+      if (!anchor) return;
+      anchorWatch = new MutationObserver(() => {
+        if (anchorTimer) return;
+        anchorTimer = setTimeout(() => {
+          anchorTimer = null;
+          if (!anchorEl || !anchorEl.isConnected || findAnchor() !== anchorEl) applyAnchor();
+        }, 500);
+      });
+      anchorWatch.observe(document.documentElement, { childList: true, subtree: true });
+    }
+
+    function setAnchor(next) {
+      const same = (next && anchor && next.selector === anchor.selector && next.placement === anchor.placement) || (!next && !anchor);
+      if (same) return;
+      anchor = next ? { selector: next.selector, placement: next.placement } : null;
+      letGo();
+      watchAnchor();
+      applyAnchor();
     }
 
     function applyZoom(percent) {
@@ -408,6 +554,7 @@ export function setIndicator(state) {
           store((s) => s.remove(PINNED_KEY));
         }
       }
+      setAnchor(state.anchor || null);
       place();
     }
 
@@ -434,7 +581,7 @@ export function setIndicator(state) {
     }, { passive: false });
 
     badge.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || anchorEl) return; // no dragging while anchored
       const rect = wrap.getBoundingClientRect();
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, right: innerWidth - rect.right, bottom: innerHeight - rect.bottom, moved: false };
     });
@@ -448,7 +595,7 @@ export function setIndicator(state) {
         badge.setPointerCapture(e.pointerId);
         wrap.classList.add('dragging');
       }
-      pos = { right: drag.right - dx, bottom: drag.bottom - dy };
+      dragPos = { right: drag.right - dx, bottom: drag.bottom - dy };
       place();
     });
     function endDrag(e) {
@@ -460,8 +607,11 @@ export function setIndicator(state) {
       // The click that ends a drag shouldn't press the button under it.
       justDragged = true;
       setTimeout(() => { justDragged = false; }, 0);
-      pos = place();
-      store((s) => s.set({ [POSITION_KEY]: pos }));
+      const px = place();
+      dragPos = null;
+      if (!px) return;
+      spot = { rightPct: px.right / innerWidth, bottomPct: px.bottom / innerHeight };
+      store((s) => s.set({ [POSITION_KEY]: spot }));
     }
     badge.addEventListener('pointerup', endDrag);
     badge.addEventListener('pointercancel', endDrag);
@@ -478,7 +628,7 @@ export function setIndicator(state) {
     const onStorage = (changes, area) => {
       if (area !== 'local') return;
       if (changes[POSITION_KEY]) {
-        pos = changes[POSITION_KEY].newValue ?? null;
+        spot = toSpot(changes[POSITION_KEY].newValue);
         place();
       }
       if (changes[SCALE_KEY]) applyZoom(changes[SCALE_KEY].newValue);
@@ -493,7 +643,9 @@ export function setIndicator(state) {
     const shown = () => { wrap.style.visibility = ''; };
     try {
       chrome.storage.local.get([POSITION_KEY, PINNED_KEY, SCALE_KEY]).then((got) => {
-        pos = got[POSITION_KEY] ?? null;
+        spot = toSpot(got[POSITION_KEY]);
+        // A spot saved in pixels (by an older version): keep it as shares of the window from now on.
+        if (spot && !Number.isFinite(got[POSITION_KEY].rightPct)) store((s) => s.set({ [POSITION_KEY]: spot }));
         applyPinned(got[PINNED_KEY]);
         // Pinned before the pin was switched off: forget it.
         if (got[PINNED_KEY] && !pinAllowed) store((s) => s.remove(PINNED_KEY));
@@ -506,6 +658,9 @@ export function setIndicator(state) {
 
     function destroy() {
       removeEventListener('resize', place);
+      anchorWatch?.disconnect();
+      clearTimeout(anchorTimer);
+      letGo();
       clearTimeout(scaleSaveTimer);
       clearTimeout(noteTimer);
       try {
@@ -513,6 +668,6 @@ export function setIndicator(state) {
       } catch { /* extension reloaded */ }
     }
 
-    return { update, togglePin, destroy };
+    return { update, togglePin, anchored: () => Boolean(anchorEl), destroy };
   }
 }

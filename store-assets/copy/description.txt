@@ -17,6 +17,7 @@ SEE WHAT'S HAPPENING
 • A small badge in the corner shows whether the tab's job is executing, waiting for its times, or off, and the time and result of the last run.
 • From the badge: sleep the job for an hour or until the end of the day, run it for an hour outside its times, go back to its schedule, or turn it on or off.
 • Drag the badge anywhere, pin it open, resize it, and reorder or hide its buttons.
+• Anchor the badge to an element of the page, such as a toolbar, so it stays put whatever the window's size: click the anchor icon and then the element, or type a CSS selector.
 
 YOUR SETTINGS, EVERYWHERE
 • Settings, including the code, sync through Chrome to every computer you're signed in to.

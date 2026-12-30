@@ -167,6 +167,29 @@
             <p data-hint="code" class="mt-2 text-sm text-slate-500 dark:text-slate-400"></p>
           </div>
 
+          <div>
+            <span class="font-medium">Overlay position</span>
+            <p class="text-sm text-slate-500 dark:text-slate-400">Stick the overlay to an element of the job's pages: pick it with the anchor icon on the overlay, or type a CSS selector. Where the element isn't there, the overlay goes where it was dragged to, or the bottom-right corner.</p>
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              <input type="text" data-field="anchorSelector" spellcheck="false" autocomplete="off" placeholder="No anchor" aria-label="CSS selector of the element to anchor to"
+                class="field min-w-0 flex-1 basis-60 font-mono text-sm">
+              <select data-field="anchorPlacement" aria-label="Where the overlay goes" class="field text-sm">
+                <option value="left">Left of it</option>
+                <option value="right">Right of it</option>
+                <option value="above">Top: above it</option>
+                <option value="below">Bottom: below it</option>
+                <option value="center">Center: over its middle</option>
+                <option value="inside-top-right">Inside, top right corner</option>
+                <option value="inside-top-left">Inside, top left corner</option>
+                <option value="inside-bottom-right">Inside, bottom right corner</option>
+                <option value="inside-bottom-left">Inside, bottom left corner</option>
+              </select>
+              <button type="button" data-remove-anchor
+                class="cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">Remove</button>
+            </div>
+            <p data-hint="anchor" class="mt-2 text-sm text-slate-500 dark:text-slate-400"></p>
+          </div>
+
           <div class="space-y-1 text-sm">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <p data-state></p>
@@ -268,6 +291,19 @@
             <span class="flex flex-none flex-col">
               <button type="button" data-move="-1" aria-label="Move Pin up" title="Move up" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9650;</button>
               <button type="button" data-move="1" aria-label="Move Pin down" title="Move down" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9660;</button>
+            </span>
+          </li>
+          <li data-item="anchor" draggable="true"
+            class="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900 [&.dragging]:opacity-40">
+            <span class="cursor-grab text-slate-400 dark:text-slate-500" title="Drag to reorder"><svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.25"/><circle cx="10.5" cy="3.5" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="12.5" r="1.25"/><circle cx="10.5" cy="12.5" r="1.25"/></svg></span>
+            <label class="flex flex-1 cursor-pointer items-center justify-between gap-4">
+              <span><span class="font-medium">Anchor</span>
+                <span class="block text-sm text-slate-500 dark:text-slate-400">Lets you pick an element of the page for the overlay to stick to, for the tab's job.</span></span>
+              <input type="checkbox" role="switch" data-setting="featureAnchor" class="switch">
+            </label>
+            <span class="flex flex-none flex-col">
+              <button type="button" data-move="-1" aria-label="Move Anchor up" title="Move up" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9650;</button>
+              <button type="button" data-move="1" aria-label="Move Anchor down" title="Move down" class="flex h-4 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">&#9660;</button>
             </span>
           </li>
           <li data-item="sleep-day" draggable="true"
